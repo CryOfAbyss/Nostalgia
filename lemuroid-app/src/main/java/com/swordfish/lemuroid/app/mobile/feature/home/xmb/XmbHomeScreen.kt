@@ -29,18 +29,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DoorFront
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VideogameAsset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -109,9 +104,17 @@ fun XmbHomeScreen(
 ) {
     val context = LocalContext.current
 
+    // Incremented on every ON_RESUME so the settings drill-down can
+    // re-read the active core selection after returning from the core
+    // selection screen.
+    var resumeTick by remember { mutableIntStateOf(0) }
+
     ComposableLifecycle { _, event ->
         when (event) {
-            Lifecycle.Event.ON_RESUME -> viewModel.updatePermissions(context.applicationContext)
+            Lifecycle.Event.ON_RESUME -> {
+                viewModel.updatePermissions(context.applicationContext)
+                resumeTick++
+            }
             else -> { }
         }
     }
@@ -146,6 +149,7 @@ fun XmbHomeScreen(
                 XmbCategoryContent(
                     category = category,
                     state = state,
+                    resumeTick = resumeTick,
                     onGameClick = onGameClick,
                     onGameLongClick = onGameLongClick,
                     onNavigateToRoute = onNavigateToRoute,
@@ -279,6 +283,7 @@ private fun XmbCategoryBar(
 private fun XmbCategoryContent(
     category: XmbCategory,
     state: HomeViewModel.UIState,
+    resumeTick: Int,
     onGameClick: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
     onNavigateToRoute: (MainRoute) -> Unit,
@@ -290,6 +295,7 @@ private fun XmbCategoryContent(
         XmbCategory.RECENT ->
             XmbGameList(
                 games = state.recentGames,
+                emptyTextRes = R.string.xmb_no_recent_games,
                 onGameClick = onGameClick,
                 onGameLongClick = onGameLongClick,
             )
@@ -300,6 +306,7 @@ private fun XmbCategoryContent(
                         (state.recentGames + state.favoritesGames + state.discoveryGames)
                             .distinctBy { it.id }
                     },
+                emptyTextRes = R.string.xmb_no_games,
                 onGameClick = onGameClick,
                 onGameLongClick = onGameLongClick,
             )
@@ -323,67 +330,11 @@ private fun XmbCategoryContent(
                 )
             }
         XmbCategory.SETTINGS ->
-            XmbActionList {
-                XmbActionRow(
-                    icon = Icons.Outlined.VideogameAsset,
-                    title = stringResource(id = R.string.xmb_settings_system),
-                    onClick = { onNavigateToRoute(MainRoute.SYSTEMS) },
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.Settings,
-                    title = stringResource(id = R.string.xmb_settings_main),
-                    onClick = { onNavigateToRoute(MainRoute.SETTINGS) },
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.Tune,
-                    title = stringResource(id = R.string.xmb_settings_advanced),
-                    onClick = { onNavigateToRoute(MainRoute.SETTINGS_ADVANCED) },
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.Memory,
-                    title = stringResource(id = R.string.xmb_settings_bios),
-                    onClick = { onNavigateToRoute(MainRoute.SETTINGS_BIOS) },
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.Extension,
-                    title = stringResource(id = R.string.xmb_settings_cores),
-                    onClick = { onNavigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.VideogameAsset,
-                    title = stringResource(id = R.string.xmb_settings_controls),
-                    onClick = { onNavigateToRoute(MainRoute.SETTINGS_INPUT_DEVICES) },
-                )
-            }
-        XmbCategory.ABOUT -> {
-            val context = LocalContext.current
-            val versionName =
-                remember {
-                    runCatching {
-                        context.packageManager
-                            .getPackageInfo(context.packageName, 0)
-                            .versionName
-                    }.getOrNull() ?: ""
-                }
-            XmbActionList {
-                XmbActionRow(
-                    icon = Icons.Outlined.Info,
-                    title = stringResource(id = R.string.xmb_about_version),
-                    subtitle = versionName,
-                    onClick = null,
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.People,
-                    title = stringResource(id = R.string.xmb_about_credits),
-                    onClick = onHelpPressed,
-                )
-                XmbActionRow(
-                    icon = Icons.Outlined.Description,
-                    title = stringResource(id = R.string.xmb_about_license),
-                    onClick = onHelpPressed,
-                )
-            }
-        }
+            XmbSettingsContent(
+                onNavigateToRoute = onNavigateToRoute,
+                resumeTick = resumeTick,
+            )
+        XmbCategory.ABOUT -> XmbAboutContent()
     }
 }
 
@@ -404,12 +355,13 @@ private fun XmbActionList(content: @Composable () -> Unit) {
 @Composable
 private fun XmbGameList(
     games: List<Game>,
+    @StringRes emptyTextRes: Int,
     onGameClick: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
 ) {
     if (games.isEmpty()) {
         Text(
-            text = stringResource(id = R.string.xmb_no_games),
+            text = stringResource(id = emptyTextRes),
             style = MaterialTheme.typography.bodyMedium,
             color = XmbDimmed,
             modifier = Modifier.padding(top = 12.dp),

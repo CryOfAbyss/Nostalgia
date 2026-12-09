@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.lib.android
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.fragment.app.Fragment
@@ -16,6 +17,12 @@ abstract class RetrogradeComponentActivity : ComponentActivity(), HasFragmentInj
 
     @Inject
     lateinit var frameworkFragmentInjector: DispatchingAndroidInjector<android.app.Fragment>
+
+    override fun attachBaseContext(newBase: Context) {
+        // Nostalgia: apply the persisted language choice (XMB Bahasa page)
+        // to every activity in the app.
+        super.attachBaseContext(RetrogradeLocale.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AndroidInjection.inject(this)

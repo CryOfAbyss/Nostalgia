@@ -42,6 +42,7 @@
         <activity
             android:name="com.swordfish.lemuroid.app.mobile.feature.main.MainActivity"
             android:screenOrientation="sensorLandscape"
+            android:theme="@style/LemuroidMaterialTheme.Starting"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

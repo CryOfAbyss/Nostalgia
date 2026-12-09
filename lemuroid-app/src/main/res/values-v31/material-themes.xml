@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ variant of the startup theme: also paints the system
+         splash screen background Midnight Navy (icon unchanged). -->
+    <style name="LemuroidMaterialTheme.Starting" parent="LemuroidMaterialTheme">
+        <item name="android:windowBackground">@color/nostalgia_navy</item>
+        <item name="android:windowSplashScreenBackground">@color/nostalgia_navy</item>
+    </style>
+</resources>

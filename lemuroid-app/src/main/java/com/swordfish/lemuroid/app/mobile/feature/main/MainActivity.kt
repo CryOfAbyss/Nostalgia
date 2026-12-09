@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive
 import com.swordfish.lemuroid.app.nostalgia.requestNostalgiaNotificationsOnce
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
+import com.swordfish.lemuroid.app.mobile.feature.home.xmb.BootIntroOverlay
 import com.swordfish.lemuroid.app.mobile.feature.home.xmb.XmbHomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchScreen
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchViewModel
@@ -400,6 +401,11 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     confirmButton = { },
                 )
             }
+
+            // PS3-style boot intro: overlays the whole UI on cold start
+            // (once per process) while the XMB home loads underneath.
+            // Tap anywhere to skip; it removes itself after ~1.8 s.
+            BootIntroOverlay()
         }
     }
 

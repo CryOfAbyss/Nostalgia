@@ -35,6 +35,14 @@
         <item name="elevationOverlayColor">?attr/colorOnSurface</item>
     </style>
 
+    <!-- Startup theme for MainActivity: identical to LemuroidMaterialTheme,
+         but the window background shown before the first frame (and used as
+         the system splash backdrop) is Midnight Navy instead of black.
+         values-v31 adds the Android 12 splash background attribute. -->
+    <style name="LemuroidMaterialTheme.Starting" parent="LemuroidMaterialTheme">
+        <item name="android:windowBackground">@color/nostalgia_navy</item>
+    </style>
+
     <style name="LemuroidMaterialTheme.Invisible" parent="LemuroidMaterialTheme">
         <item name="android:background">#00000000</item>
         <item name="android:windowNoTitle">true</item>

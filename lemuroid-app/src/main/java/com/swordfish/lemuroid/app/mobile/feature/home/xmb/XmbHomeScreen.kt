@@ -349,6 +349,11 @@ private fun XmbCategoryContent(
                     title = stringResource(id = R.string.xmb_settings_cores),
                     onClick = { onNavigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
                 )
+                XmbActionRow(
+                    icon = Icons.Outlined.Gamepad,
+                    title = stringResource(id = R.string.xmb_settings_controls),
+                    onClick = { onNavigateToRoute(MainRoute.SETTINGS_INPUT_DEVICES) },
+                )
             }
         XmbCategory.ABOUT -> {
             val context = LocalContext.current

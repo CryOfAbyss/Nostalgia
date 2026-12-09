@@ -263,6 +263,7 @@
     <string name="xmb_settings_advanced">Pengaturan lanjutan</string>
     <string name="xmb_settings_bios">BIOS</string>
     <string name="xmb_settings_cores">Pilih core</string>
+    <string name="xmb_settings_controls">Kontrol</string>
     <string name="xmb_about_version">Versi</string>
     <string name="xmb_about_credits">Kredit</string>
     <string name="xmb_about_license">Lisensi</string>

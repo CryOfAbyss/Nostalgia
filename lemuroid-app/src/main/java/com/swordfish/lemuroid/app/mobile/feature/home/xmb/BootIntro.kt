@@ -47,9 +47,9 @@ private const val INTRO_TOTAL_SECONDS = 1.8f
 // DISC_SPIN_MAX_DEGREES_PER_SECOND over DISC_SPIN_RAMP_SECONDS, like a
 // real disc spinning up. The ramp ends exactly at the end of the intro
 // (0.2 + 1.6 = 1.8 s), so the total rotation over the intro is
-// 0.5 * 110 * 1.6 = 88 degrees.
+// 0.5 * 300 * 1.6 = 240 degrees.
 private const val DISC_SPIN_START_SECONDS = 0.2f
-private const val DISC_SPIN_MAX_DEGREES_PER_SECOND = 110f
+private const val DISC_SPIN_MAX_DEGREES_PER_SECOND = 300f
 private const val DISC_SPIN_RAMP_SECONDS = 1.6f
 
 // Disc blur-out during the outro window (1.5..1.8 s).

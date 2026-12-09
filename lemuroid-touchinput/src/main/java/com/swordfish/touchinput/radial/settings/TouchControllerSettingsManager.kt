@@ -12,6 +12,7 @@ import com.swordfish.touchinput.radial.free.PsxPadDefaults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -99,19 +100,29 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
      * Slot [LAYOUT_SLOT_2] uses its own key. Non-PSX controllers ignore
      * the slot entirely and always use the legacy key.
      *
-     * Run 32: Layout 2's copy of Layout 1 is a ONE-TIME SNAPSHOT
-     * (PPSSPP Classic semantics), not a live mirror. Run 21 served
-     * slot 1's settings whenever slot 2 had nothing stored, so later
-     * Layout 1 edits kept propagating. Now, the first time slot 2's
-     * settings flow is created with nothing stored for slot 2 (and
-     * something stored for slot 1), slot 1's stored JSON is copied
-     * verbatim into slot 2's preference — that creation is the
-     * materialization trigger — and the two slots are fully
-     * independent from then on. Copying the raw string instead of
-     * going through [storeSettings] leaves the shared UI-button
-     * preference untouched; the read-time overlay in the returned
-     * flow still applies the shared UI state on top, exactly as
-     * before. Resetting slot 2 re-snapshots (see [resetSettings]).
+     * Run 33: Layout 2 is the FACTORY DEFAULT layout until the user
+     * edits Layout 2 itself. Run 21 served slot 1's settings whenever
+     * slot 2 had nothing stored (a live mirror), and run 32 replaced
+     * the mirror with a one-time snapshot of Layout 1 — both made
+     * Layout 2 look like Layout 1, which the user rejected on device.
+     * Now there is no fallback and no snapshot: a slot with nothing
+     * stored serves the built-in defaults, exactly like any fresh
+     * settings, and resetting a slot returns it to those defaults.
+     * One residue of the run-32 snapshot is cleaned up at the first
+     * slot-2 flow creation (see the initializer below): a slot-2
+     * preference that is still byte-identical to slot 1's can only
+     * be an untouched snapshot copy, so it is removed and Layout 2
+     * starts from defaults; slot-2 content that has diverged from
+     * slot 1 is the user's own Layout 2 and is kept.
+     *
+     * The shared UI-button state is overlaid from a StateFlow (see
+     * [sharedUiButtonStateFlow]) rather than read from the preference
+     * at mapping time: run 32 read the preference synchronously in
+     * the map while [storeSettings] wrote it later on Dispatchers.IO,
+     * and nothing invalidated the slot flows when it landed, so UI
+     * edits (drag/resize/visibility) were served stale and the button
+     * felt dead in the editor. Combining the flows makes every UI
+     * write re-emit every observed slot with the new shared value.
      */
     fun observeSettings(
         touchControllerID: TouchControllerID,
@@ -138,22 +149,23 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         val cachedStateFlow =
             cachedSettings.getOrPut(settingsKey) {
                 var storedString = sharedPreferences.getString(settingsKey, null)
-                if (storedString == null && slot == LAYOUT_SLOT_2 &&
+                if (storedString != null && slot == LAYOUT_SLOT_2 &&
                     isDualLayoutController(touchControllerID)
                 ) {
-                    // Run 32: materialize the Layout 2 snapshot (see
-                    // the function doc). Nothing is written when
-                    // Layout 1 has nothing stored either — slot 2
-                    // then simply serves the defaults until its own
-                    // first store (or a later fresh snapshot).
+                    // Run 33: drop an untouched run-32 snapshot (see
+                    // the function doc). A slot-2 preference identical
+                    // to slot 1's is snapshot residue, not user data:
+                    // removing it makes Layout 2 serve the factory
+                    // defaults until the user edits Layout 2 itself.
+                    // Diverged slot-2 content is kept as-is.
                     val slot1String =
                         sharedPreferences.getString(
                             getPreferenceString(touchControllerID, orientation, LAYOUT_SLOT_1),
                             null,
                         )
-                    if (slot1String != null) {
-                        sharedPreferences.edit { putString(settingsKey, slot1String) }
-                        storedString = slot1String
+                    if (storedString == slot1String) {
+                        sharedPreferences.edit { remove(settingsKey) }
+                        storedString = null
                     }
                 }
                 val currentSettings =
@@ -161,19 +173,23 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
 
                 MutableStateFlow(currentSettings)
             }
-        return cachedStateFlow.map { raw ->
-            var settings = raw ?: defaultSettings
-            if (isDualLayoutController(touchControllerID)) {
-                // The UI (layout switch) button is shared by both layouts:
-                // its state lives in a dedicated preference and is overlaid
-                // onto whichever slot is being observed.
-                settings =
+        val baseFlow = cachedStateFlow.map { raw -> raw ?: defaultSettings }
+        return if (isDualLayoutController(touchControllerID)) {
+            // The UI (layout switch) button is shared by both layouts:
+            // its state lives in a dedicated preference and is overlaid
+            // onto whichever slot is being observed. Combining with
+            // the shared state flow (instead of reading the preference
+            // inside the map) means a UI write re-emits every observed
+            // slot flow with the new value immediately.
+            baseFlow.combine(sharedUiButtonStateFlow()) { settings, uiState ->
+                deriveDpadDirectionStates(
                     settings.copy(
-                        controlStates = settings.controlStates + (PsxControlKeys.UI to readSharedUiButtonState()),
-                    )
-                settings = deriveDpadDirectionStates(settings)
+                        controlStates = settings.controlStates + (PsxControlKeys.UI to uiState),
+                    ),
+                )
             }
-            settings
+        } else {
+            baseFlow
         }
     }
 
@@ -234,6 +250,16 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         settings: Settings,
     ) {
         Timber.d("Updating touch settings for $touchControllerID at $orientation slot $slot to $settings")
+        if (isDualLayoutController(touchControllerID)) {
+            // Run 33: publish the shared UI-button state synchronously,
+            // BEFORE the slot cache below, so the combined flows in
+            // observeSettings emit the new UI value in the same
+            // emission round as the rest of this store. (Run 32 only
+            // wrote the preference further down on Dispatchers.IO,
+            // after the slot flows had already re-emitted with the
+            // stale value — and nothing re-emitted when it landed.)
+            sharedUiButtonStateFlow().value = settings.controlState(PsxControlKeys.UI)
+        }
         updateCachedSettings(touchControllerID, orientation, slot, settings)
         withContext(Dispatchers.IO) {
             sharedPreferences.edit {
@@ -276,37 +302,12 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         orientation: Orientation,
         slot: Int,
     ) {
-        if (slot == LAYOUT_SLOT_2 && isDualLayoutController(touchControllerID)) {
-            // Nostalgia (run 32): resetting Layout 2 restores the
-            // snapshot behavior — Layout 2 immediately becomes a fresh
-            // copy of Layout 1, materialized into its own preference
-            // (or plain defaults when Layout 1 has nothing stored),
-            // instead of falling back to defaults until the next
-            // process start as the run-21 live mirror did.
-            val slot2Key = getPreferenceString(touchControllerID, orientation, slot)
-            val slot1String =
-                withContext(Dispatchers.IO) {
-                    val raw =
-                        sharedPreferences.getString(
-                            getPreferenceString(touchControllerID, orientation, LAYOUT_SLOT_1),
-                            null,
-                        )
-                    sharedPreferences.edit {
-                        if (raw != null) {
-                            putString(slot2Key, raw)
-                        } else {
-                            remove(slot2Key)
-                        }
-                    }
-                    raw
-                }
-            val snapshot =
-                slot1String?.let {
-                    runCatching { Json.decodeFromString(Settings.serializer(), it) }.getOrNull()
-                }
-            updateCachedSettings(touchControllerID, orientation, slot, snapshot)
-            return
-        }
+        // Run 33: every slot resets the same way — its preference is
+        // deleted and its cached flow cleared, so it serves the
+        // built-in defaults. Layout 2 no longer re-snapshots Layout 1
+        // (the run-32 behavior): a reset Layout 2 is a factory-default
+        // Layout 2. The shared UI-button state is not part of a slot
+        // and is left untouched, as before.
         updateCachedSettings(touchControllerID, orientation, slot, null)
         withContext(Dispatchers.IO) {
             sharedPreferences.edit {
@@ -315,7 +316,18 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         }
     }
 
-    private fun readSharedUiButtonState(): ControlState =
+    // Nostalgia (run 33): the shared UI-button state as a flow, cached
+    // like the editor prefs. The preference stays the persistence
+    // layer; the flow is the live value every slot's settings flow
+    // combines with, updated synchronously by storeSettings so a UI
+    // edit is visible in the very next emission of every slot.
+    private var cachedSharedUiState: MutableStateFlow<ControlState>? = null
+
+    private fun sharedUiButtonStateFlow(): MutableStateFlow<ControlState> =
+        cachedSharedUiState
+            ?: MutableStateFlow(loadSharedUiButtonState()).also { cachedSharedUiState = it }
+
+    private fun loadSharedUiButtonState(): ControlState =
         sharedPreferences.getString(UI_BUTTON_STATE_KEY, null)
             ?.let { runCatching { Json.decodeFromString(ControlState.serializer(), it) }.getOrNull() }
             ?: ControlState()

@@ -42,8 +42,9 @@ import kotlinx.coroutines.launch
  *   SharedPreferences Dagger provides to the game screen
  *   (LemuroidApplicationModule.sharedPreferences is
  *   [SharedPreferencesHelper.getSharedPreferences]), so every key and
- *   the settings JSON are identical, including the Layout 2 copy rule
- *   and the shared UI-button overlay, which live inside the manager;
+ *   the settings JSON are identical, including the per-slot defaults
+ *   rule (run 33: an unedited Layout 2 is the factory default layout)
+ *   and the shared UI-button state, which live inside the manager;
  * - landscape orientation (the app is landscape-locked), the same
  *   density and display-cutout insets the game screen passes;
  * - the same observe / store / reset calls: control-state writes

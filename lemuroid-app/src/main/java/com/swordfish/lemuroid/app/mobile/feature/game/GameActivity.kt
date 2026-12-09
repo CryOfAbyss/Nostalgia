@@ -11,5 +11,12 @@ class GameActivity : BaseGameActivity() {
         MobileGameScreen(viewModel)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive()
+        }
+    }
+
     override fun getDialogClass() = GameMenuActivity::class.java
 }

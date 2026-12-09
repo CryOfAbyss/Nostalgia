@@ -26,6 +26,9 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
     override fun onCreate() {
         super.onCreate()
 
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaCrashLogger.install(this)
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(this, "App start")
+
         val initializeComponent =
             if (isMainProcess()) {
                 MainProcessInitializer::class.java

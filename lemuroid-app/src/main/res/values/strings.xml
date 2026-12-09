@@ -209,8 +209,10 @@
     <string name="mobile_settings_help">Help</string>
     <string name="mobile_settings_support">Support</string>
     <string name="lemuroid_help_content"><![CDATA[
-        <b>&#8226;How do I use Lemuroid?</b><br/>
-        Copy all your ROMs files into a directory on your device and select it within Lemuroid. This directory is allowed to have subdirectories. After the scan completes you should see your games.<br/><br/>
+        <b>Nostalgia</b> &#8212; Rebuild by <b>CryOfAbyssTEAM</b>.<br/>
+        A PlayStation 1 emulator for Android, rebuilt from the open-source <b>Lemuroid</b> frontend (GPL-3.0) with the SwanStation and PCSX-ReARMed cores. Full credits and licenses are listed in the project repository.<br/><br/>
+        <b>&#8226;How do I use Nostalgia?</b><br/>
+        Copy all your ROMs files into a directory on your device and select it within Nostalgia. This directory is allowed to have subdirectories. After the scan completes you should see your games.<br/><br/>
         <b>&#8226;Why aren\'t my games detected?</b><br/>
         If your games are compressed, try uncompressing them. If this doesn\'t work try putting ROMs into separate directories, one for each system with the following names: $SYSTEMS.
     ]]></string>

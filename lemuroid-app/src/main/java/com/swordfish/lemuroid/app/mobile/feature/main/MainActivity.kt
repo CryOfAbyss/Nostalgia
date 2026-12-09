@@ -116,6 +116,9 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         )
         super.onCreate(savedInstanceState)
 
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.ensureFolders(this)
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.requestAccessOnce(this)
+
         GlobalScope.safeLaunch {
             reviewManager.initialize(applicationContext)
         }
@@ -379,6 +382,18 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     confirmButton = { },
                 )
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.ensureFolders(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive()
         }
     }
 

@@ -1,0 +1,148 @@
+package com.swordfish.lemuroid.app.nostalgia
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Nostalgia (CryOfAbyssTEAM) support code: the shared NOSTALGIA-Emulator
+ * folder on external storage, append-only logging into its Logs subfolder,
+ * and a crash handler that records failures before the process dies.
+ * Everything here is defensive: a logging or storage failure must never
+ * crash the app itself.
+ */
+object NostalgiaStorage {
+    private const val ROOT_NAME = "NOSTALGIA-Emulator"
+    private val SUBFOLDERS = listOf("Game", "SaveData", "Logs", "BIOS")
+
+    fun hasAccess(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+    fun rootDir(): File = File(Environment.getExternalStorageDirectory(), ROOT_NAME)
+
+    /** Idempotent: creates the folder tree if missing, never touches existing content. */
+    @Synchronized
+    fun ensureFolders(context: Context): File? {
+        if (!hasAccess(context)) return null
+        return try {
+            val root = rootDir()
+            SUBFOLDERS.forEach { File(root, it).mkdirs() }
+            if (root.isDirectory) root else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** External Logs folder when reachable, app-private fallback otherwise. */
+    fun logsDir(context: Context): File {
+        ensureFolders(context)?.let { root ->
+            val logs = File(root, "Logs")
+            if (logs.isDirectory) return logs
+        }
+        val fallback = File(context.filesDir, "nostalgia-logs")
+        fallback.mkdirs()
+        return fallback
+    }
+
+    fun appendLog(
+        context: Context,
+        message: String,
+    ) {
+        try {
+            File(logsDir(context), "nostalgia.log").appendText("${timestamp()}  $message\n")
+        } catch (e: Exception) {
+            // Logging must never take the app down.
+        }
+    }
+
+    /** Sends the user to the all-files-access settings page once, on first run. */
+    fun requestAccessOnce(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (Environment.isExternalStorageManager()) return
+        val prefs = activity.getSharedPreferences("nostalgia", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("access_requested", false)) return
+        prefs.edit().putBoolean("access_requested", true).apply()
+        try {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+            intent.data = Uri.parse("package:${activity.packageName}")
+            activity.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            } catch (e2: Exception) {
+                // No settings page available; folders are retried on every start.
+            }
+        }
+    }
+
+    fun timestamp(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+
+    fun fileTimestamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+}
+
+object NostalgiaCrashLogger {
+    fun install(context: Context) {
+        val appContext = context.applicationContext
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val report =
+                    buildString {
+                        append("NOSTALGIA CRASH ").append(NostalgiaStorage.timestamp()).append('\n')
+                        append("thread: ").append(thread.name).append('\n')
+                        append("device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                        append(" (Android ").append(Build.VERSION.RELEASE).append(")\n")
+                        append(sw.toString())
+                    }
+                val file =
+                    File(
+                        NostalgiaStorage.logsDir(appContext),
+                        "crash-${NostalgiaStorage.fileTimestamp()}.txt",
+                    )
+                file.writeText(report)
+                NostalgiaStorage.appendLog(
+                    appContext,
+                    "CRASH recorded in ${file.name}: ${throwable.javaClass.simpleName}: ${throwable.message}",
+                )
+            } catch (e: Exception) {
+                // The original handler still runs below.
+            }
+            if (previous != null) {
+                previous.uncaughtException(thread, throwable)
+            }
+        }
+    }
+}
+
+/** Immersive fullscreen: system bars hidden, revealed briefly by an edge swipe. */
+fun Activity.applyNostalgiaImmersive() {
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    controller.hide(WindowInsetsCompat.Type.systemBars())
+    controller.systemBarsBehavior =
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+}

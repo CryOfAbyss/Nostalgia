@@ -27,6 +27,7 @@ import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.ImmersiveMode
+import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
 import com.swordfish.libretrodroid.VirtualFile
@@ -186,6 +187,29 @@ class GameViewModelRetroGameView(
         gameState.value = GameState.Ready
 
         return currentState.gameData to result
+    }
+
+    /**
+     * Nostalgia (run 32): manual pause for the in-game touch editor,
+     * which lives inside this activity and therefore never triggers
+     * the lifecycle pause the game menu relies on. This mirrors
+     * exactly what GLRetroView's lifecycle observer does when the
+     * menu activity covers the game — ON_PAUSE: GLSurfaceView
+     * .onPause() (render thread stops, so LibretroDroid.step() is no
+     * longer called) + LibretroDroid.pause(); ON_RESUME:
+     * LibretroDroid.resume() + GLSurfaceView.onResume(). Pause only:
+     * never a stop, reset or state save.
+     */
+    fun pauseEmulation() {
+        val view = retroGameView ?: return
+        view.onPause()
+        LibretroDroid.pause()
+    }
+
+    fun resumeEmulation() {
+        val view = retroGameView ?: return
+        LibretroDroid.resume()
+        view.onResume()
     }
 
     suspend fun retroGameViewFlow() =

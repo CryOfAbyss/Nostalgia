@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,10 +65,19 @@ import kotlin.math.roundToInt
  * the stock dialog): a left sidebar of Midnight Navy panels — Layout
  * 1 / Layout 2, Pindah, Atur ulang ukuran (with the resize steppers
  * under it), Kustomisasi, Tempel ke kisi, Kisi-kisi, Atur ulang,
- * Selesai — and the free-position pad filling the remaining space,
- * drawn on the editor grid with its center guides. The pad engine is
- * run 28's [PsxFreePad]; this composable is only the shell around it,
- * themed with the game menu's fixed navy scheme (no stock green).
+ * Selesai — and the free-position pad beside it, drawn on the editor
+ * grid with its center guides. The pad engine is run 28's
+ * [PsxFreePad]; this composable is only the shell around it, themed
+ * with the game menu's fixed navy scheme (no stock green).
+ *
+ * Run 32: the pad area is a box with the full screen's aspect ratio,
+ * scaled to fit beside the sidebar and centered — a proportional
+ * miniature of the in-game (full-screen) pad. Run 29 composed the
+ * pad directly in the sidebar-narrowed space, so fraction positions
+ * mapped to a differently-shaped area and the absolute dp sizes
+ * loomed larger than in game; now positions, drag deltas, grid and
+ * (through the pad's renderScale) sizes are all proportional, and
+ * the same stored settings render identically in both places.
  *
  * Run 31: the same shell is also hosted on the XMB Kontrol page (no
  * game running). That host passes [showPadSelector] so the sidebar
@@ -97,12 +107,19 @@ fun PsxTouchEditorOverlay(
     var gridExpanded by remember { mutableStateOf(false) }
 
     GameMenuTheme {
-        Box(
+        BoxWithConstraints(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .background(GameMenuNavy),
         ) {
+            // Run 32: the pad is composed in a box with the FULL
+            // SCREEN's aspect ratio (see the pad area below), so this
+            // captures the screen size before the sidebar takes its
+            // share.
+            val fullWidth = maxWidth
+            val fullHeight = maxHeight
+            val screenAspect = fullWidth / fullHeight
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier =
@@ -200,22 +217,40 @@ fun PsxTouchEditorOverlay(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    PsxFreePad(
-                        settings = settings,
-                        dualShock = dualShock,
-                        editMode = editMode,
-                        editorPrefs = editorPrefs,
-                        selectedControl = selectedControl,
-                        onSelectControl = onSelectControl,
-                        // Edit mode never emits game input; the pad's
-                        // own release-all bookkeeping starts empty for
-                        // this freshly composed instance.
-                        onInputEvents = { },
-                        onPersistControlState = onPersistControlState,
-                        hapticFeedbackType = hapticFeedbackType,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // Run 32: the pad area is the largest box with
+                    // the full screen's aspect ratio that fits beside
+                    // the sidebar, centered in the remaining space —
+                    // a proportional miniature of the in-game pad
+                    // (which spans the full screen), NOT a floating
+                    // overlay: no control is ever covered by the
+                    // sidebar, and fraction positions, drag deltas
+                    // and (via renderScale) sizes map 1:1 between
+                    // the editor and gameplay for the same settings.
+                    BoxWithConstraints {
+                        val fittedWidth = minOf(maxWidth, maxHeight * screenAspect)
+                        val fittedHeight = fittedWidth / screenAspect
+                        val renderScale = fittedHeight.value / fullHeight.value
+                        Box(modifier = Modifier.size(fittedWidth, fittedHeight)) {
+                            PsxFreePad(
+                                settings = settings,
+                                dualShock = dualShock,
+                                editMode = editMode,
+                                editorPrefs = editorPrefs,
+                                selectedControl = selectedControl,
+                                onSelectControl = onSelectControl,
+                                // Edit mode never emits game input; the pad's
+                                // own release-all bookkeeping starts empty for
+                                // this freshly composed instance.
+                                onInputEvents = { },
+                                onPersistControlState = onPersistControlState,
+                                hapticFeedbackType = hapticFeedbackType,
+                                modifier = Modifier.fillMaxSize(),
+                                renderScale = renderScale,
+                            )
+                        }
+                    }
                 }
             }
 

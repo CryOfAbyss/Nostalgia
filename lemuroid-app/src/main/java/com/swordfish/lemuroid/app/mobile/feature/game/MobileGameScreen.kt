@@ -138,6 +138,19 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
         }
 
+        // Nostalgia (run 32): the full-screen touch editor pauses the
+        // game while it is open — the game no longer progresses behind
+        // it — and Selesai resumes. The view model resumes only the
+        // pause the editor itself took.
+        val psxEditorOpen = showEditControlsState.value && isPsxPad
+        LaunchedEffect(psxEditorOpen) {
+            if (psxEditorOpen) {
+                viewModel.pauseEmulationForEditor()
+            } else {
+                viewModel.resumeEmulationForEditor()
+            }
+        }
+
         val hapticFeedbackMode =
             viewModel
                 .getTouchHapticFeedbackMode()

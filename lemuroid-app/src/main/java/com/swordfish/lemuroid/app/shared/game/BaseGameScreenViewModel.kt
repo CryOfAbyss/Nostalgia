@@ -207,6 +207,16 @@ class BaseGameScreenViewModel(
         touchControls.showEditControls(show)
     }
 
+    // Nostalgia (run 32): the in-game touch editor pauses the game
+    // while open and resumes on exit (only its own pause).
+    fun pauseEmulationForEditor() {
+        touchControls.pauseEmulationForEditor()
+    }
+
+    fun resumeEmulationForEditor() {
+        touchControls.resumeEmulationForEditor()
+    }
+
     fun isEditControlShown(): Flow<Boolean> {
         return touchControls.isEditControlsShown()
     }

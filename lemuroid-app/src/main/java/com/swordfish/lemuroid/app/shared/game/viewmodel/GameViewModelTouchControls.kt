@@ -287,6 +287,24 @@ class GameViewModelTouchControls(
         showEditControls.value = show
     }
 
+    // Nostalgia (run 32): the in-game touch editor pauses emulation
+    // while it is open. This flag records whether the editor itself
+    // took the pause, so closing it resumes only its own pause and
+    // never stomps a pause that was already in effect.
+    private var editorPausedEmulation = false
+
+    fun pauseEmulationForEditor() {
+        if (editorPausedEmulation) return
+        editorPausedEmulation = true
+        retroGameView.pauseEmulation()
+    }
+
+    fun resumeEmulationForEditor() {
+        if (!editorPausedEmulation) return
+        editorPausedEmulation = false
+        retroGameView.resumeEmulation()
+    }
+
     private fun handleVirtualInputButton(event: InputEvent.Button) {
         // Nostalgia (run 21): the UI (layout switch) button sends no game input.
         if (event.id == ComposeTouchLayouts.KEYCODE_LAYOUT_SWITCH) return

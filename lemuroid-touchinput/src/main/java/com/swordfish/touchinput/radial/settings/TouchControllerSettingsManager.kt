@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.max
 import androidx.core.content.edit
 import com.swordfish.lemuroid.common.compose.pxToDp
+import com.swordfish.touchinput.radial.free.PsxPadDefaults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,10 +96,22 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
      * Nostalgia (run 21): slot-aware variant backing the PSX Dual Layout.
      * Slot [LAYOUT_SLOT_1] is the legacy single profile (its preference
      * key is unchanged, so existing customizations become Layout 1).
-     * Slot [LAYOUT_SLOT_2] uses its own key; while nothing is stored for
-     * it, its effective value is a copy of Layout 1, which is exactly the
-     * "Layout 2 starts as a copy of Layout 1" rule. Non-PSX controllers
-     * ignore the slot entirely and always use the legacy key.
+     * Slot [LAYOUT_SLOT_2] uses its own key. Non-PSX controllers ignore
+     * the slot entirely and always use the legacy key.
+     *
+     * Run 32: Layout 2's copy of Layout 1 is a ONE-TIME SNAPSHOT
+     * (PPSSPP Classic semantics), not a live mirror. Run 21 served
+     * slot 1's settings whenever slot 2 had nothing stored, so later
+     * Layout 1 edits kept propagating. Now, the first time slot 2's
+     * settings flow is created with nothing stored for slot 2 (and
+     * something stored for slot 1), slot 1's stored JSON is copied
+     * verbatim into slot 2's preference — that creation is the
+     * materialization trigger — and the two slots are fully
+     * independent from then on. Copying the raw string instead of
+     * going through [storeSettings] leaves the shared UI-button
+     * preference untouched; the read-time overlay in the returned
+     * flow still applies the shared UI state on top, exactly as
+     * before. Resetting slot 2 re-snapshots (see [resetSettings]).
      */
     fun observeSettings(
         touchControllerID: TouchControllerID,
@@ -124,35 +137,88 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         val settingsKey = getPreferenceString(touchControllerID, orientation, slot)
         val cachedStateFlow =
             cachedSettings.getOrPut(settingsKey) {
-                val storedString =
-                    sharedPreferences.getString(settingsKey, null)
-                        ?: if (slot == LAYOUT_SLOT_2 && isDualLayoutController(touchControllerID)) {
-                            // First use of Layout 2: initialize as a copy of Layout 1.
-                            sharedPreferences.getString(
-                                getPreferenceString(touchControllerID, orientation, LAYOUT_SLOT_1),
-                                null,
-                            )
-                        } else {
-                            null
-                        }
+                var storedString = sharedPreferences.getString(settingsKey, null)
+                if (storedString == null && slot == LAYOUT_SLOT_2 &&
+                    isDualLayoutController(touchControllerID)
+                ) {
+                    // Run 32: materialize the Layout 2 snapshot (see
+                    // the function doc). Nothing is written when
+                    // Layout 1 has nothing stored either — slot 2
+                    // then simply serves the defaults until its own
+                    // first store (or a later fresh snapshot).
+                    val slot1String =
+                        sharedPreferences.getString(
+                            getPreferenceString(touchControllerID, orientation, LAYOUT_SLOT_1),
+                            null,
+                        )
+                    if (slot1String != null) {
+                        sharedPreferences.edit { putString(settingsKey, slot1String) }
+                        storedString = slot1String
+                    }
+                }
                 val currentSettings =
                     storedString?.let { Json.decodeFromString(Settings.serializer(), it) }
 
                 MutableStateFlow(currentSettings)
             }
         return cachedStateFlow.map { raw ->
-            val settings = raw ?: defaultSettings
+            var settings = raw ?: defaultSettings
             if (isDualLayoutController(touchControllerID)) {
                 // The UI (layout switch) button is shared by both layouts:
                 // its state lives in a dedicated preference and is overlaid
                 // onto whichever slot is being observed.
-                settings.copy(
-                    controlStates = settings.controlStates + (PsxControlKeys.UI to readSharedUiButtonState()),
-                )
-            } else {
-                settings
+                settings =
+                    settings.copy(
+                        controlStates = settings.controlStates + (PsxControlKeys.UI to readSharedUiButtonState()),
+                    )
+                settings = deriveDpadDirectionStates(settings)
             }
+            settings
         }
+    }
+
+    /**
+     * Nostalgia (run 32): migration for the per-direction D-Pad.
+     * Under runs 28-31 the cross was one control, so users may have a
+     * stored transform (x/y/scale) on the group
+     * [PsxControlKeys.DPAD] key but none on the direction keys. When
+     * that is the case, each direction's missing transform components
+     * are derived here — at read time, without rewriting storage —
+     * by applying the group transform to the run-29 dial geometry:
+     * the dial centers sit at the group center plus the dial offsets
+     * scaled by the group scale (converted from dp to pad fractions
+     * through the reference pad area), and a dial's scale is the
+     * group scale (a dial's base size is half the cross's). The group
+     * key itself keeps only its master visibility/opacity role.
+     * Directions that already carry a full transform of their own are
+     * left alone, and any later settings write stores the merged
+     * (derived) values like any other, which is what makes the
+     * derivation effectively one-time.
+     */
+    private fun deriveDpadDirectionStates(settings: Settings): Settings {
+        val group = settings.controlState(PsxControlKeys.DPAD)
+        if (group.x == null && group.y == null && group.scale == null) {
+            return settings
+        }
+        val groupTransform = PsxPadDefaults.resolve(PsxControlKeys.DPAD, group)
+        var result = settings
+        for (key in PsxPadDefaults.DIRECTION_KEYS) {
+            val state = result.controlState(key)
+            if (state.x != null && state.y != null && state.scale != null) continue
+            val (dxDp, dyDp) = PsxPadDefaults.directionOffsetDp(key)
+            val derived =
+                state.copy(
+                    x = state.x
+                        ?: (groupTransform.cx +
+                            dxDp * groupTransform.scale / PsxPadDefaults.REFERENCE_WIDTH_DP),
+                    y = state.y
+                        ?: (groupTransform.cy +
+                            dyDp * groupTransform.scale / PsxPadDefaults.REFERENCE_HEIGHT_DP),
+                    scale = state.scale ?: groupTransform.scale,
+                )
+            result = result.copy(controlStates = result.controlStates + (key to derived))
+        }
+        return result
     }
 
     suspend fun storeSettings(
@@ -210,6 +276,37 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         orientation: Orientation,
         slot: Int,
     ) {
+        if (slot == LAYOUT_SLOT_2 && isDualLayoutController(touchControllerID)) {
+            // Nostalgia (run 32): resetting Layout 2 restores the
+            // snapshot behavior — Layout 2 immediately becomes a fresh
+            // copy of Layout 1, materialized into its own preference
+            // (or plain defaults when Layout 1 has nothing stored),
+            // instead of falling back to defaults until the next
+            // process start as the run-21 live mirror did.
+            val slot2Key = getPreferenceString(touchControllerID, orientation, slot)
+            val slot1String =
+                withContext(Dispatchers.IO) {
+                    val raw =
+                        sharedPreferences.getString(
+                            getPreferenceString(touchControllerID, orientation, LAYOUT_SLOT_1),
+                            null,
+                        )
+                    sharedPreferences.edit {
+                        if (raw != null) {
+                            putString(slot2Key, raw)
+                        } else {
+                            remove(slot2Key)
+                        }
+                    }
+                    raw
+                }
+            val snapshot =
+                slot1String?.let {
+                    runCatching { Json.decodeFromString(Settings.serializer(), it) }.getOrNull()
+                }
+            updateCachedSettings(touchControllerID, orientation, slot, snapshot)
+            return
+        }
         updateCachedSettings(touchControllerID, orientation, slot, null)
         withContext(Dispatchers.IO) {
             sharedPreferences.edit {

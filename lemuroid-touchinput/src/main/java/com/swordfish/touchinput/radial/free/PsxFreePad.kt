@@ -83,6 +83,23 @@ enum class PsxPadEditMode {
  * - hidden controls neither render nor accept input, in game mode and
  *   in the editor alike.
  *
+ * Run 32: the D-Pad's four directions are individual free-position
+ * controls (own transform each, individually draggable/resizable in
+ * the editor). Gameplay still uses ONE cross engine, but its geometry
+ * is derived from the dials themselves: the capture region is the
+ * visible dials' bounding box plus the margin the run-29 cross box
+ * had, and the quantization anchors are built from the dial centers
+ * (centroid + per-dial unit vectors), reproducing the old 8-anchor
+ * scheme exactly when the dials sit at their defaults. The group
+ * DPAD key is only the master visibility/opacity toggle.
+ *
+ * Run 32 (editor geometry): sizes are multiplied by [renderScale].
+ * In game the pad box is the full screen and the scale is 1; the
+ * editor hosts the pad in a smaller box with the full screen's
+ * aspect ratio, passing the box/screen ratio so a control's size
+ * relative to the pad area — like its fraction position — is the
+ * same in the editor and in game.
+ *
  * One deliberate deviation from stock: on release the direction
  * controls emit Offset.Zero instead of PadKit's Offset.Unspecified
  * (which the view model would forward as NaN axes); the core-visible
@@ -110,6 +127,7 @@ fun PsxFreePad(
     onPersistControlState: (String, TouchControllerSettingsManager.ControlState) -> Unit,
     hapticFeedbackType: HapticFeedbackType,
     modifier: Modifier = Modifier,
+    renderScale: Float = 1f,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current.density
@@ -154,6 +172,16 @@ fun PsxFreePad(
 
     fun isVisible(key: String): Boolean = settings.controlState(key).visible
 
+    // Run 32: a direction dial is effectively visible only when both
+    // its own toggle and the D-Pad master toggle are on.
+    fun isEffectivelyVisible(key: String): Boolean {
+        if (!isVisible(key)) return false
+        if (PsxPadDefaults.isDirectionKey(key)) {
+            return isVisible(PsxControlKeys.DPAD)
+        }
+        return true
+    }
+
     // Visual input state, mirrored by the pointer engine below and used
     // to render press feedback. Also the source of truth for releasing
     // everything when the pad leaves the screen or editing starts.
@@ -196,6 +224,7 @@ fun PsxFreePad(
     val currentHaptics by rememberUpdatedState(hapticFeedbackType)
     val currentOnPersist by rememberUpdatedState(onPersistControlState)
     val currentOnSelect by rememberUpdatedState(onSelectControl)
+    val currentRenderScale by rememberUpdatedState(renderScale)
 
     fun effectiveTransformLive(key: String): PsxControlTransform {
         val stored = PsxPadDefaults.resolve(key, currentSettings.controlState(key))
@@ -203,16 +232,31 @@ fun PsxFreePad(
         return stored.copy(cx = local.cx, cy = local.cy)
     }
 
+    /**
+     * Hit test over the individual controls. In game mode
+     * ([individualDirections] = false) the D-Pad dials are skipped:
+     * the cross is hit-tested as one region by the cross helpers
+     * below. In the editor the dials are individual controls like
+     * any button.
+     */
     fun hitControl(
         position: Offset,
         widthPx: Float,
         heightPx: Float,
+        individualDirections: Boolean,
     ): String? {
         if (widthPx <= 0f || heightPx <= 0f) return null
         for (key in controls.asReversed()) {
+            if (PsxPadDefaults.isDirectionKey(key) && !individualDirections) continue
             if (!currentSettings.controlState(key).visible) continue
+            if (PsxPadDefaults.isDirectionKey(key) &&
+                !currentSettings.controlState(PsxControlKeys.DPAD).visible
+            ) {
+                continue
+            }
             val transform = effectiveTransformLive(key)
-            val sizePx = PsxPadDefaults.baseSizeDp(key) * transform.scale * density
+            val sizePx =
+                PsxPadDefaults.baseSizeDp(key) * currentRenderScale * transform.scale * density
             val cx = transform.cx * widthPx
             val cy = transform.cy * heightPx
             if (abs(position.x - cx) <= sizePx / 2f && abs(position.y - cy) <= sizePx / 2f) {
@@ -221,6 +265,36 @@ fun PsxFreePad(
         }
         return null
     }
+
+    fun hitCross(
+        position: Offset,
+        widthPx: Float,
+        heightPx: Float,
+    ): Boolean =
+        crossCaptureContains(
+            position = position,
+            settings = currentSettings,
+            transformOf = { effectiveTransformLive(it) },
+            padWidthPx = widthPx,
+            padHeightPx = heightPx,
+            densityPx = density,
+            renderScale = currentRenderScale,
+        )
+
+    fun crossOffset(
+        position: Offset,
+        widthPx: Float,
+        heightPx: Float,
+    ): Offset =
+        crossEventOffset(
+            position = position,
+            settings = currentSettings,
+            transformOf = { effectiveTransformLive(it) },
+            padWidthPx = widthPx,
+            padHeightPx = heightPx,
+            densityPx = density,
+            renderScale = currentRenderScale,
+        )
 
     Box(
         modifier =
@@ -235,9 +309,17 @@ fun PsxFreePad(
                     Modifier.pointerInput(editMode == PsxPadEditMode.NONE) {
                         if (editMode == PsxPadEditMode.NONE) {
                             runGamePointerLoop(
-                                hitControl = { pos -> hitControl(pos, size.width.toFloat(), size.height.toFloat()) },
+                                hitControl = { pos ->
+                                    hitControl(pos, size.width.toFloat(), size.height.toFloat(), false)
+                                },
+                                hitCross = { pos ->
+                                    hitCross(pos, size.width.toFloat(), size.height.toFloat())
+                                },
+                                crossOffset = { pos ->
+                                    crossOffset(pos, size.width.toFloat(), size.height.toFloat())
+                                },
                                 transformOf = { key -> effectiveTransformLive(key) },
-                                padSizePx = { Offset(size.width.toFloat(), size.height.toFloat()) },
+                                renderScale = renderScale,
                                 densityPx = density,
                                 pressedKeys = pressedKeys,
                                 crossDirection = crossDirection,
@@ -255,13 +337,15 @@ fun PsxFreePad(
                             )
                         } else {
                             runEditPointerLoop(
-                                hitControl = { pos -> hitControl(pos, size.width.toFloat(), size.height.toFloat()) },
+                                hitControl = { pos ->
+                                    hitControl(pos, size.width.toFloat(), size.height.toFloat(), true)
+                                },
                                 transformOf = { key -> effectiveTransformLive(key) },
                                 padSizePx = { Offset(size.width.toFloat(), size.height.toFloat()) },
                                 densityPx = density,
                                 isMoveMode = { currentEditMode == PsxPadEditMode.MOVE },
                                 snapToGrid = { currentEditorPrefs.snapToGrid },
-                                gridSizeDp = { currentEditorPrefs.gridSize },
+                                gridSizeDp = { currentEditorPrefs.gridSize * currentRenderScale },
                                 onSelect = { currentOnSelect(it) },
                                 onDragTransform = { key, transform -> localTransforms[key] = transform },
                                 onDragFinished = { key ->
@@ -282,13 +366,13 @@ fun PsxFreePad(
     ) {
         if (padSize != IntSize.Zero) {
             if (editMode != PsxPadEditMode.NONE) {
-                PsxEditorGrid(editorPrefs = editorPrefs)
+                PsxEditorGrid(editorPrefs = editorPrefs, renderScale = renderScale)
             }
 
             controls.forEach { key ->
-                if (!isVisible(key)) return@forEach
+                if (!isEffectivelyVisible(key)) return@forEach
                 val transform = effectiveTransform(key)
-                val sizeDp = PsxPadDefaults.baseSizeDp(key) * transform.scale
+                val sizeDp = PsxPadDefaults.baseSizeDp(key) * renderScale * transform.scale
                 val sizePx = sizeDp * density
                 val leftPx = transform.cx * padSize.width - sizePx / 2f
                 val topPx = transform.cy * padSize.height - sizePx / 2f
@@ -331,11 +415,27 @@ private fun PsxFreeControl(
 ) {
     val state = settings.controlState(key)
     when (key) {
-        PsxControlKeys.DPAD -> {
-            PsxFreeCross(
-                settings = settings,
-                sizeDp = sizeDp,
-                direction = crossDirection,
+        // Run 32: each direction dial renders on its own, like a
+        // button; its press feedback comes from the cross engine's
+        // current direction, and its opacity is its own times the
+        // D-Pad master opacity (the run-29 cross did the same).
+        PsxControlKeys.DPAD_UP,
+        PsxControlKeys.DPAD_DOWN,
+        PsxControlKeys.DPAD_LEFT,
+        PsxControlKeys.DPAD_RIGHT,
+        -> {
+            val pressed =
+                when (key) {
+                    PsxControlKeys.DPAD_UP -> crossDirection.y > 0.5f
+                    PsxControlKeys.DPAD_DOWN -> crossDirection.y < -0.5f
+                    PsxControlKeys.DPAD_LEFT -> crossDirection.x < -0.5f
+                    else -> crossDirection.x > 0.5f
+                }
+            val pressedState = rememberUpdatedState(pressed)
+            LemuroidArtButtonForeground(
+                pressed = pressedState,
+                artRes = buttonArtRes(key)!!,
+                opacity = state.opacity * settings.controlState(PsxControlKeys.DPAD).opacity,
             )
         }
         PsxControlKeys.STICK_LEFT, PsxControlKeys.STICK_RIGHT -> {
@@ -363,85 +463,6 @@ private fun PsxFreeControl(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun PsxFreeCross(
-    settings: TouchControllerSettingsManager.Settings,
-    sizeDp: Float,
-    direction: Offset,
-) {
-    val masterOpacity = settings.controlState(PsxControlKeys.DPAD).opacity
-    // Nostalgia (run 29): compact plus. The direction artwork's visible
-    // circle is only ~69% of its PNG, so run 28's edge-placed dials
-    // (0.44x the box, centers 0.26x from the middle) read on device as
-    // four loose buttons around an empty center. The dials are now
-    // half the cross each, with their centers 0.22x from the middle:
-    // the visible circles touch and the four arrows form one plus, the
-    // run-21 / PPSSPP form. The box (and with it the touch/anchor
-    // geometry) keeps the run-21 cross diameter.
-    val dialDp = sizeDp * 0.50f
-    val near = sizeDp * 0.03f
-    val far = sizeDp - near - dialDp
-    val mid = (sizeDp - dialDp) / 2f
-
-    @Composable
-    fun dial(
-        controlKey: String,
-        artRes: Int,
-        pressed: Boolean,
-        xDp: Float,
-        yDp: Float,
-    ) {
-        val state = settings.controlState(controlKey)
-        if (!state.visible) return
-        Box(
-            modifier =
-                Modifier
-                    .offset(x = xDp.dp, y = yDp.dp)
-                    .size(dialDp.dp),
-        ) {
-            val pressedState = rememberUpdatedState(pressed)
-            LemuroidArtButtonForeground(
-                pressed = pressedState,
-                artRes = artRes,
-                opacity = state.opacity * masterOpacity,
-            )
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Direction checks mirror PadKit's DefaultCrossForeground
-        // (event space: x right, y up).
-        dial(
-            PsxControlKeys.DPAD_UP,
-            R.drawable.nostalgia_psx_dpad_up,
-            pressed = direction.y > 0.5f,
-            xDp = mid,
-            yDp = near,
-        )
-        dial(
-            PsxControlKeys.DPAD_DOWN,
-            R.drawable.nostalgia_psx_dpad_down,
-            pressed = direction.y < -0.5f,
-            xDp = mid,
-            yDp = far,
-        )
-        dial(
-            PsxControlKeys.DPAD_LEFT,
-            R.drawable.nostalgia_psx_dpad_left,
-            pressed = direction.x < -0.5f,
-            xDp = near,
-            yDp = mid,
-        )
-        dial(
-            PsxControlKeys.DPAD_RIGHT,
-            R.drawable.nostalgia_psx_dpad_right,
-            pressed = direction.x > 0.5f,
-            xDp = far,
-            yDp = mid,
-        )
     }
 }
 
@@ -501,9 +522,14 @@ private fun PsxFreeStick(
 }
 
 @Composable
-private fun PsxEditorGrid(editorPrefs: TouchControllerSettingsManager.EditorPrefs) {
+private fun PsxEditorGrid(
+    editorPrefs: TouchControllerSettingsManager.EditorPrefs,
+    renderScale: Float,
+) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val gridPx = editorPrefs.gridSize * density
+        // Run 32: the grid scales with the pad box, so the cells the
+        // user sees correspond to the same pad fractions as in game.
+        val gridPx = editorPrefs.gridSize * renderScale * density
         if (gridPx > 0f) {
             val lineColor = Color.White.copy(alpha = 0.14f)
             var x = gridPx
@@ -556,6 +582,10 @@ private fun buttonKeycode(key: String): Int? =
 
 private fun buttonArtRes(key: String): Int? =
     when (key) {
+        PsxControlKeys.DPAD_UP -> R.drawable.nostalgia_psx_dpad_up
+        PsxControlKeys.DPAD_DOWN -> R.drawable.nostalgia_psx_dpad_down
+        PsxControlKeys.DPAD_LEFT -> R.drawable.nostalgia_psx_dpad_left
+        PsxControlKeys.DPAD_RIGHT -> R.drawable.nostalgia_psx_dpad_right
         PsxControlKeys.TRIANGLE -> R.drawable.nostalgia_psx_button_triangle
         PsxControlKeys.CIRCLE -> R.drawable.nostalgia_psx_button_circle
         PsxControlKeys.SQUARE -> R.drawable.nostalgia_psx_button_square
@@ -613,6 +643,178 @@ private fun clampToUnitCircle(input: Offset): Offset {
 }
 
 // ---------------------------------------------------------------------
+// D-Pad cross geometry (run 32)
+//
+// The four direction dials are individual controls, but gameplay uses
+// one cross engine whose geometry derives from the dials themselves:
+// the capture region is the visible dials' bounding box plus the
+// margin the run-29 cross box had around its dials, and quantization
+// anchors are built from the dial centers (centroid + per-dial unit
+// vectors), reproducing PadKit's 8-anchor scheme — at the default
+// placement every quantity below is numerically identical to the
+// run-28/29 cross (dial centers at 0.44 in box-normalized space,
+// anchors at 1.0 / 0.85 with radii 0.41421 / 0.1, dead zone 0.025).
+// ---------------------------------------------------------------------
+
+private data class CrossDial(
+    val key: String,
+    val centerPx: Offset,
+    val sizePx: Float,
+    /** The canonical event-space direction this dial stands for. */
+    val canonical: Offset,
+)
+
+private fun crossCanonical(key: String): Offset =
+    when (key) {
+        PsxControlKeys.DPAD_UP -> Offset(0f, 1f)
+        PsxControlKeys.DPAD_DOWN -> Offset(0f, -1f)
+        PsxControlKeys.DPAD_LEFT -> Offset(-1f, 0f)
+        else -> Offset(1f, 0f)
+    }
+
+/** The currently visible dials, in pad pixels. Empty when the master
+ * D-Pad toggle is off or every direction is hidden. */
+private fun visibleCrossDials(
+    settings: TouchControllerSettingsManager.Settings,
+    transformOf: (String) -> PsxControlTransform,
+    padWidthPx: Float,
+    padHeightPx: Float,
+    densityPx: Float,
+    renderScale: Float,
+): List<CrossDial> {
+    if (!settings.controlState(PsxControlKeys.DPAD).visible) return emptyList()
+    return PsxPadDefaults.DIRECTION_KEYS.mapNotNull { key ->
+        if (!settings.controlState(key).visible) return@mapNotNull null
+        val transform = transformOf(key)
+        CrossDial(
+            key = key,
+            centerPx = Offset(transform.cx * padWidthPx, transform.cy * padHeightPx),
+            sizePx =
+                PsxPadDefaults.baseSizeDp(key) * transform.scale * densityPx * renderScale,
+            canonical = crossCanonical(key),
+        )
+    }
+}
+
+private fun crossCaptureContains(
+    position: Offset,
+    settings: TouchControllerSettingsManager.Settings,
+    transformOf: (String) -> PsxControlTransform,
+    padWidthPx: Float,
+    padHeightPx: Float,
+    densityPx: Float,
+    renderScale: Float,
+): Boolean {
+    val dials =
+        visibleCrossDials(settings, transformOf, padWidthPx, padHeightPx, densityPx, renderScale)
+    if (dials.isEmpty()) return false
+    // The run-29 cross box extended 3% of its size past the dial
+    // extents on every side; a dial was half the box, so the margin
+    // is 6% of a dial's size (the average, now that dials can differ).
+    val margin = 0.06f * dials.map { it.sizePx }.average().toFloat()
+    val minX = dials.minOf { it.centerPx.x - it.sizePx / 2f } - margin
+    val maxX = dials.maxOf { it.centerPx.x + it.sizePx / 2f } + margin
+    val minY = dials.minOf { it.centerPx.y - it.sizePx / 2f } - margin
+    val maxY = dials.maxOf { it.centerPx.y + it.sizePx / 2f } + margin
+    return position.x in minX..maxX && position.y in minY..maxY
+}
+
+private data class CrossAnchor(
+    val position: Offset,
+    val radius: Float,
+    val output: Offset,
+)
+
+/**
+ * The cross engine's quantization, in event space (x right, y up).
+ * The pointer is measured from the visible dials' centroid and
+ * normalized so the average dial distance is 0.44 — exactly the
+ * run-29 dial position in box-normalized space — then matched
+ * against anchors built from the dials: one per visible direction
+ * (unit vector from the centroid toward the dial, at distance 1,
+ * radius 0.41421) and one per adjacent visible pair (the diagonal,
+ * at 0.85, radius 0.1). The emitted value is always the winning
+ * direction's CANONICAL offset, so a dial placed slightly off-axis
+ * never skews the values the core receives; hidden directions
+ * contribute no anchor (a diagonal involving one cannot win, which
+ * matches the view model's per-direction masking downstream).
+ */
+private fun crossEventOffset(
+    position: Offset,
+    settings: TouchControllerSettingsManager.Settings,
+    transformOf: (String) -> PsxControlTransform,
+    padWidthPx: Float,
+    padHeightPx: Float,
+    densityPx: Float,
+    renderScale: Float,
+): Offset {
+    val dials =
+        visibleCrossDials(settings, transformOf, padWidthPx, padHeightPx, densityPx, renderScale)
+    if (dials.isEmpty()) return Offset.Zero
+    val centroid =
+        Offset(
+            dials.map { it.centerPx.x }.average().toFloat(),
+            dials.map { it.centerPx.y }.average().toFloat(),
+        )
+    val avgDistance =
+        dials.map { (it.centerPx - centroid).getDistance() }.average().toFloat()
+    val avgDialSize = dials.map { it.sizePx }.average().toFloat()
+    // Degenerate layouts (e.g. a single visible dial, whose center is
+    // the centroid) fall back to the dial size as the yardstick: in
+    // the run-29 geometry the normalization divisor was the cross
+    // half-size, which equals one dial diameter.
+    val divisor = if (avgDistance > 1f) avgDistance / 0.44f else max(avgDialSize, 1f)
+    val point =
+        Offset(
+            (position.x - centroid.x) / divisor,
+            -(position.y - centroid.y) / divisor,
+        )
+    if (point.getDistanceSquared() < 0.025f) return Offset.Zero
+
+    // Per-dial unit vectors in event space; a dial sitting on the
+    // centroid falls back to its canonical direction.
+    val units =
+        dials.associate { dial ->
+            val delta = dial.centerPx - centroid
+            val eventDelta = Offset(delta.x, -delta.y)
+            val length = eventDelta.getDistance()
+            dial.key to if (length > 1f) eventDelta / length else dial.canonical
+        }
+
+    val anchors = mutableListOf<CrossAnchor>()
+    dials.forEach { dial ->
+        anchors += CrossAnchor(units.getValue(dial.key), 0.41421f, dial.canonical)
+    }
+    val adjacentPairs =
+        listOf(
+            PsxControlKeys.DPAD_UP to PsxControlKeys.DPAD_RIGHT,
+            PsxControlKeys.DPAD_RIGHT to PsxControlKeys.DPAD_DOWN,
+            PsxControlKeys.DPAD_DOWN to PsxControlKeys.DPAD_LEFT,
+            PsxControlKeys.DPAD_LEFT to PsxControlKeys.DPAD_UP,
+        )
+    val dialsByKey = dials.associateBy { it.key }
+    adjacentPairs.forEach { (first, second) ->
+        val firstDial = dialsByKey[first]
+        val secondDial = dialsByKey[second]
+        if (firstDial != null && secondDial != null) {
+            val sum = units.getValue(first) + units.getValue(second)
+            val length = sum.getDistance()
+            if (length > 0.001f) {
+                anchors +=
+                    CrossAnchor(
+                        position = sum / length * 0.85f,
+                        radius = 0.1f,
+                        output = (firstDial.canonical + secondDial.canonical) * 0.60101f,
+                    )
+            }
+        }
+    }
+    return anchors
+        .minBy { anchor -> max((point - anchor.position).getDistance() - anchor.radius, 0f) }
+        .output
+}
+
+// ---------------------------------------------------------------------
 // Pointer engines
 // ---------------------------------------------------------------------
 
@@ -630,8 +832,10 @@ private sealed interface PsxPointerRole {
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGamePointerLoop(
     hitControl: (Offset) -> String?,
+    hitCross: (Offset) -> Boolean,
+    crossOffset: (Offset) -> Offset,
     transformOf: (String) -> PsxControlTransform,
-    padSizePx: () -> Offset,
+    renderScale: Float,
     densityPx: Float,
     pressedKeys: MutableState<Set<String>>,
     crossDirection: MutableState<Offset>,
@@ -678,38 +882,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
         syncPressedVisual()
     }
 
-    fun crossEventOffset(position: Offset): Offset {
-        val transform = transformOf(PsxControlKeys.DPAD)
-        val pad = padSizePx()
-        val sizePx = PsxPadDefaults.baseSizeDp(PsxControlKeys.DPAD) * transform.scale * densityPx
-        val nx = (position.x - transform.cx * pad.x) / (sizePx / 2f)
-        val ny = (position.y - transform.cy * pad.y) / (sizePx / 2f)
-        // PadKit CrossPointerHandler: dead zone, then nearest anchor.
-        // nx/ny are screen space (y down); the anchor search runs in
-        // event space (x right, y up), hence the flipped point.
-        if (nx * nx + ny * ny < 0.025f) return Offset.Zero
-        val point = Offset(nx, -ny)
-        val anchors =
-            listOf(
-                Offset(1f, 0f) to 0.41421f,
-                Offset(0f, 1f) to 0.41421f,
-                Offset(-1f, 0f) to 0.41421f,
-                Offset(0f, -1f) to 0.41421f,
-                Offset(0.60101f, 0.60101f) to 0.1f,
-                Offset(-0.60101f, 0.60101f) to 0.1f,
-                Offset(-0.60101f, -0.60101f) to 0.1f,
-                Offset(0.60101f, -0.60101f) to 0.1f,
-            )
-        return anchors
-            .minBy { (anchor, size) -> max((point - anchor).getDistance() - size, 0f) }
-            .first
-    }
-
     fun updateCross(
         position: Offset,
         events: MutableList<InputEvent>,
     ) {
-        val newDirection = crossEventOffset(position)
+        val newDirection = crossOffset(position)
         if (newDirection != crossDirection.value) {
             crossDirection.value = newDirection
             events +=
@@ -740,7 +917,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
     ): Offset {
         val start = stickStarts[key] ?: return Offset.Zero
         val transform = transformOf(key)
-        val sizePx = PsxPadDefaults.baseSizeDp(key) * transform.scale * densityPx
+        val sizePx = PsxPadDefaults.baseSizeDp(key) * transform.scale * densityPx * renderScale
         val raw =
             Offset(
                 (position.x - start.x) / (sizePx / 2f),
@@ -758,9 +935,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
             clampToUnitCircle(
                 Offset(
                     (position.x - (stickStarts[key]?.x ?: position.x)) /
-                        (PsxPadDefaults.baseSizeDp(key) * transformOf(key).scale * densityPx / 2f),
+                        (PsxPadDefaults.baseSizeDp(key) * transformOf(key).scale * densityPx * renderScale / 2f),
                     -(position.y - (stickStarts[key]?.y ?: position.y)) /
-                        (PsxPadDefaults.baseSizeDp(key) * transformOf(key).scale * densityPx / 2f),
+                        (PsxPadDefaults.baseSizeDp(key) * transformOf(key).scale * densityPx * renderScale / 2f),
                 ),
             )
         stickValues.value = stickValues.value + (key to circular)
@@ -784,6 +961,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
         stickEmitted.remove(key)
     }
 
+    fun engageCross(
+        pointerId: PointerId,
+        position: Offset,
+        events: MutableList<InputEvent>,
+    ) {
+        if (crossPointer == null) {
+            crossPointer = pointerId
+            roles[pointerId] = PsxPointerRole.Cross
+            updateCross(position, events)
+        }
+    }
+
     fun engage(
         key: String,
         pointerId: PointerId,
@@ -791,13 +980,6 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
         events: MutableList<InputEvent>,
     ) {
         when {
-            key == PsxControlKeys.DPAD -> {
-                if (crossPointer == null) {
-                    crossPointer = pointerId
-                    roles[pointerId] = PsxPointerRole.Cross
-                    updateCross(position, events)
-                }
-            }
             isStickKey(key) -> {
                 if (!stickPointers.containsKey(key)) {
                     stickPointers[key] = pointerId
@@ -822,7 +1004,15 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                 val pointerId = change.id
                 when {
                     change.pressed && !change.previousPressed -> {
-                        hitControl(change.position)?.let { engage(it, pointerId, change.position, events) }
+                        // Individual controls win over the cross
+                        // region, mirroring the old priority (the
+                        // cross was the lowest-priority hit).
+                        val hit = hitControl(change.position)
+                        if (hit != null) {
+                            engage(hit, pointerId, change.position, events)
+                        } else if (hitCross(change.position)) {
+                            engageCross(pointerId, change.position, events)
+                        }
                     }
                     change.pressed && change.previousPressed -> {
                         when (val role = roles[pointerId]) {
@@ -835,12 +1025,17 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                                     roles.remove(pointerId)
                                     if (hit != null) {
                                         engage(hit, pointerId, change.position, events)
+                                    } else if (hitCross(change.position)) {
+                                        engageCross(pointerId, change.position, events)
                                     }
                                 }
                             }
                             null -> {
-                                hitControl(change.position)?.let {
-                                    engage(it, pointerId, change.position, events)
+                                val hit = hitControl(change.position)
+                                if (hit != null) {
+                                    engage(hit, pointerId, change.position, events)
+                                } else if (hitCross(change.position)) {
+                                    engageCross(pointerId, change.position, events)
                                 }
                             }
                         }
@@ -855,7 +1050,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                                 val adopter =
                                     event.changes.firstOrNull {
                                         it.pressed && it.id != pointerId &&
-                                            hitControl(it.position) == PsxControlKeys.DPAD
+                                            hitCross(it.position)
                                     }
                                 if (adopter != null && crossPointer == pointerId) {
                                     crossPointer = adopter.id

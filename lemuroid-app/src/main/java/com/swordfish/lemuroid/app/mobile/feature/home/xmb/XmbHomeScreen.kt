@@ -350,7 +350,7 @@ private fun XmbCategoryContent(
                     onClick = { onNavigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
                 )
                 XmbActionRow(
-                    icon = Icons.Outlined.Gamepad,
+                    icon = Icons.Outlined.SportsEsports,
                     title = stringResource(id = R.string.xmb_settings_controls),
                     onClick = { onNavigateToRoute(MainRoute.SETTINGS_INPUT_DEVICES) },
                 )

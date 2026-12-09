@@ -23,8 +23,6 @@ import gg.padkit.inputevents.InputEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,8 +55,6 @@ class GameViewModelTouchControls(
     // Layout 1; the pad's UI button toggles the slot in-game.
     private val layoutSlot = MutableStateFlow(TouchControllerSettingsManager.LAYOUT_SLOT_1)
     private val currentSettings = MutableStateFlow<TouchControllerSettingsManager.Settings?>(null)
-
-    private var loadingMenuJob: Job? = null
 
     override fun onCreate(owner: LifecycleOwner) {
         owner.launchOnState(Lifecycle.State.CREATED) {
@@ -188,19 +184,28 @@ class GameViewModelTouchControls(
     }
 
     private fun onMenuPressed(pressed: Boolean) {
-        menuPressed.value = pressed
-
         if (pressed) {
-            loadingMenuJob?.cancel()
-            loadingMenuJob =
-                scope.launch {
-                    delay(MENU_LOADING_ANIMATION_MILLIS.toLong())
-                    sideEffects.showMenu(tilt, inputs)
-                }
+            // Nostalgia (run 22): a normal press of the touch menu (gear)
+            // button opens the menu immediately; the stock behaviour
+            // waited for a 500 ms hold. The menuPressed guard makes it
+            // fire exactly once per press, even if the pad keeps
+            // emitting press events while the button stays held.
+            if (!menuPressed.value) {
+                menuPressed.value = true
+                sideEffects.showMenu(tilt, inputs)
+            }
         } else {
-            loadingMenuJob?.cancel()
-            loadingMenuJob = null
+            menuPressed.value = false
         }
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+        // The button-up event can be lost while the menu activity
+        // covers the game (the pad stops receiving touch events), which
+        // would leave menuPressed stuck on and swallow the next press
+        // through the once-per-press guard above. Reset it whenever
+        // the game screen comes back to the foreground.
+        menuPressed.value = false
     }
 
     fun isMenuPressed(): Flow<Boolean> {

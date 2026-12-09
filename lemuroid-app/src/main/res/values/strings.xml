@@ -329,6 +329,9 @@
     <string name="xmb_bios_guidance">Put PS1 BIOS files (.bin) in the NOSTALGIA-Emulator/BIOS folder. They are copied into the system folder automatically when the app starts. SwanStation needs a real BIOS to boot games.</string>
     <string name="xmb_core_active">Active</string>
     <string name="game_menu_core_options">Core options</string>
+    <string name="game_menu_group_state">State</string>
+    <string name="game_menu_group_game">Game</string>
+    <string name="game_menu_group_controls">Controls</string>
     <string name="xmb_bios_warning_title">BIOS Not Found</string>
     <string name="xmb_bios_warning_body">SwanStation needs a real PlayStation 1 BIOS to run games. Without one, the game will only show a black screen.\n\nPlace a BIOS file (for example scph5501.bin) in the NOSTALGIA-Emulator/BIOS folder, then reopen Nostalgia.</string>
     <string name="xmb_bios_warning_use_pcsx">Use PCSX-ReARMed</string>

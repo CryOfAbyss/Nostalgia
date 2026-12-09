@@ -1,28 +1,35 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.alorma.compose.settings.storage.memory.rememberMemoryBooleanSettingState
 import com.alorma.compose.settings.storage.memory.rememberMemoryIntSettingState
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.tilt.TiltConfigurationMenuEntry
 import com.swordfish.lemuroid.app.shared.GameMenuContract
-import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsList
-import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsSwitch
 import kotlin.reflect.KFunction1
 
+// Nostalgia (run 22): the home panel is tidied into groups — State,
+// Game, Controls — with Quit on its own at the bottom. Every entry is
+// the same action as before; only the order, the small muted group
+// headers and the row rendering (plain text on navy, press glow) are
+// new. Switches keep their stock behaviour.
 @Composable
 fun GameMenuHomeScreen(
     navController: NavController,
@@ -31,8 +38,10 @@ fun GameMenuHomeScreen(
 ) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         if (gameMenuRequest.coreConfig.statesSupported) {
-            LemuroidSettingsMenuLink(
-                title = { Text(text = stringResource(id = R.string.game_menu_save)) },
+            GameMenuGroupHeader(R.string.game_menu_group_state)
+
+            GameMenuMenuLink(
+                title = stringResource(id = R.string.game_menu_save),
                 icon = {
                     Icon(
                         painterResource(R.drawable.ic_menu_save),
@@ -42,8 +51,8 @@ fun GameMenuHomeScreen(
                 onClick = { navController.navigateToRoute(GameMenuRoute.SAVE) },
             )
 
-            LemuroidSettingsMenuLink(
-                title = { Text(text = stringResource(id = R.string.game_menu_load)) },
+            GameMenuMenuLink(
+                title = stringResource(id = R.string.game_menu_load),
                 icon = {
                     Icon(
                         painterResource(R.drawable.ic_menu_load),
@@ -54,21 +63,10 @@ fun GameMenuHomeScreen(
             )
         }
 
-        LemuroidSettingsMenuLink(
-            title = { Text(text = stringResource(id = R.string.game_menu_quit)) },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.ic_menu_quit),
-                    contentDescription = stringResource(id = R.string.game_menu_quit),
-                )
-            },
-            onClick = {
-                onResult { putExtra(GameMenuContract.RESULT_QUIT, true) }
-            },
-        )
+        GameMenuGroupHeader(R.string.game_menu_group_game)
 
-        LemuroidSettingsMenuLink(
-            title = { Text(text = stringResource(id = R.string.game_menu_restart)) },
+        GameMenuMenuLink(
+            title = stringResource(id = R.string.game_menu_restart),
             icon = {
                 Icon(
                     painterResource(R.drawable.ic_menu_restart),
@@ -111,10 +109,9 @@ fun GameMenuHomeScreen(
         }
 
         if (gameMenuRequest.numDisks > 1) {
-            LemuroidSettingsList(
-                title = { Text(text = stringResource(id = R.string.game_menu_change_disk_button)) },
+            GameMenuSettingsList(
+                title = stringResource(id = R.string.game_menu_change_disk_button),
                 items = (1..gameMenuRequest.numDisks).map { stringResource(R.string.game_menu_change_disk_disk, it) },
-                useSelectedValueAsSubtitle = false,
                 icon = {
                     Icon(
                         painterResource(R.drawable.ic_menu_disk),
@@ -128,8 +125,10 @@ fun GameMenuHomeScreen(
             )
         }
 
-        LemuroidSettingsMenuLink(
-            title = { Text(text = stringResource(id = R.string.game_menu_edit_touch_controls)) },
+        GameMenuGroupHeader(R.string.game_menu_group_controls)
+
+        GameMenuMenuLink(
+            title = stringResource(id = R.string.game_menu_edit_touch_controls),
             icon = {
                 Icon(
                     painterResource(R.drawable.ic_menu_controls),
@@ -146,8 +145,8 @@ fun GameMenuHomeScreen(
             // upstream "Settings" — this entry is where the running core's
             // options (renderer, resolution scale, PGXP, texture filter,
             // HD textures) live, and the generic label hid them.
-            LemuroidSettingsMenuLink(
-                title = { Text(text = stringResource(id = R.string.game_menu_core_options)) },
+            GameMenuMenuLink(
+                title = stringResource(id = R.string.game_menu_core_options),
                 icon = {
                     Icon(
                         painterResource(R.drawable.ic_menu_settings),
@@ -167,10 +166,9 @@ fun GameMenuHomeScreen(
                 gameMenuRequest.allTiltConfigurations
                     .indexOf(gameMenuRequest.currentTiltConfiguration)
 
-            LemuroidSettingsList(
-                title = { Text(text = stringResource(id = R.string.game_menu_tilt_sensor)) },
+            GameMenuSettingsList(
+                title = stringResource(id = R.string.game_menu_tilt_sensor),
                 items = tiltConfigurationEntries.map { stringResource(it.descriptionId) },
-                useSelectedValueAsSubtitle = false,
                 icon = {
                     Icon(
                         imageVector = Icons.Default.Sensors,
@@ -188,5 +186,29 @@ fun GameMenuHomeScreen(
                 },
             )
         }
+
+        GameMenuMenuLink(
+            title = stringResource(id = R.string.game_menu_quit),
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_menu_quit),
+                    contentDescription = stringResource(id = R.string.game_menu_quit),
+                )
+            },
+            onClick = {
+                onResult { putExtra(GameMenuContract.RESULT_QUIT, true) }
+            },
+        )
     }
+}
+
+@Composable
+private fun GameMenuGroupHeader(@StringRes titleId: Int) {
+    Text(
+        text = stringResource(id = titleId),
+        color = GameMenuMuted,
+        style = MaterialTheme.typography.labelLarge,
+        modifier =
+            Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
+    )
 }

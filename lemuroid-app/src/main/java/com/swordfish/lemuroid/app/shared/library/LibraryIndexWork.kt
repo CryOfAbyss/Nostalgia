@@ -35,6 +35,10 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
 
         setForegroundAsync(foregroundInfo)
 
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaCrashLogger
+            .logLine(applicationContext, "Library index started")
+        val indexStartedAt = System.currentTimeMillis()
+
         val result =
             withContext(Dispatchers.IO) {
                 kotlin.runCatching {
@@ -46,7 +50,16 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             Timber.e("Library indexing work terminated with an exception:", it)
         }
 
-        LibraryIndexScheduler.scheduleCoreUpdate(applicationContext)
+        // Nostalgia: upstream re-scheduled the core download work here.
+        // Cores are bundled in the APK, and that work's foreground service
+        // is the Android 16 crash vector documented in Stage 4a.
+        val indexDurationMs = System.currentTimeMillis() - indexStartedAt
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaCrashLogger
+            .logLine(
+                applicationContext,
+                "Library index finished in ${indexDurationMs}ms " +
+                    "(success=${result.isSuccess})",
+            )
 
         return Result.success()
     }

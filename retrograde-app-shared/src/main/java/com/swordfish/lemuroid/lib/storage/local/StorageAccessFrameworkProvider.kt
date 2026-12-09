@@ -33,7 +33,12 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
 
     override val prefsFragmentClass: Class<LeanbackPreferenceFragment>? = null
 
-    override val enabledByDefault = true
+    // Nostalgia: the canonical game source is the NOSTALGIA-Emulator/Game
+    // folder via LocalStorageProvider. SAF stays available but off by
+    // default: enabling both providers on the same games indexed every
+    // game twice (file:// and content://) and SAF scans stalled for a
+    // very long time on large PS1 images.
+    override val enabledByDefault = false
 
     override fun listBaseStorageFiles(): Flow<List<BaseStorageFile>> {
         return getExternalFolder()?.let { folder ->

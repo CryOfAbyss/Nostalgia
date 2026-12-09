@@ -123,6 +123,54 @@ object NostalgiaStorage {
         }
     }
 
+    // Stage 4b: copy user BIOS dumps from NOSTALGIA-Emulator/BIOS into the
+    // libretro system directory the cores actually read. Idempotent:
+    // copies only when the target is missing or the size differs, and
+    // never deletes anything. PSX bios files are not in upstream's
+    // SUPPORTED_BIOS pruning list, so synced files survive library scans.
+    fun syncBiosFiles(
+        context: Context,
+        systemDir: File,
+    ) {
+        if (!hasAccess(context)) return
+        val biosDir = File(rootDir(), "BIOS")
+        val sources =
+            biosDir.listFiles { f -> f.isFile && f.extension.equals("bin", ignoreCase = true) }
+                ?: return
+        for (source in sources) {
+            val target = File(systemDir, source.name)
+            if (!target.exists() || target.length() != source.length()) {
+                runCatching {
+                    source.copyTo(target, overwrite = true)
+                    appendLog(context, "BIOS synced: ${source.name}")
+                }
+            }
+        }
+    }
+
+    // Stage 4b: one-way, non-destructive migration of memory-card saves
+    // from the old app-private saves directory into SaveData. Existing
+    // files in SaveData are never overwritten.
+    fun migrateSaves(
+        context: Context,
+        savesDir: File,
+    ) {
+        val legacyDir = File(context.getExternalFilesDir(null), "saves")
+        if (!legacyDir.isDirectory) return
+        if (legacyDir.canonicalPath == savesDir.canonicalPath) return
+        var copied = 0
+        legacyDir.listFiles { f -> f.isFile }?.forEach { source ->
+            val target = File(savesDir, source.name)
+            if (!target.exists()) {
+                runCatching { source.copyTo(target, overwrite = false) }
+                    .onSuccess { copied++ }
+            }
+        }
+        if (copied > 0) {
+            appendLog(context, "Migrated $copied save file(s) to SaveData")
+        }
+    }
+
     fun timestamp(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
     fun fileTimestamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())

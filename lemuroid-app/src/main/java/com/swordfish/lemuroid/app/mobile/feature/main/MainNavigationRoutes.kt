@@ -65,6 +65,10 @@ enum class MainRoute(
     SETTINGS(
         route = "settings/home",
         titleId = R.string.title_settings,
+        // Nostalgia: give Settings a parent so the top bar shows a back
+        // arrow. With bottom navigation hidden and immersive mode on,
+        // there was no visible way out of Settings.
+        parent = HOME,
         showBottomNavigation = false,
     ),
     SETTINGS_ADVANCED(

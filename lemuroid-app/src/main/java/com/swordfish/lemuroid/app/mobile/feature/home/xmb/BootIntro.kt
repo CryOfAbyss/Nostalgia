@@ -21,8 +21,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import android.os.Build
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,7 +41,19 @@ private val IntroAccent = Color(0xFF8FB4E3)
 private val IntroMuted = Color(0xFF8793A8)
 
 private const val INTRO_TOTAL_SECONDS = 1.8f
-private const val DISC_ROTATION_DEGREES_PER_SECOND = 12f
+
+// Disc spin-up: the disc starts rotating at the moment it fades in and
+// its angular velocity ramps linearly from 0 to
+// DISC_SPIN_MAX_DEGREES_PER_SECOND over DISC_SPIN_RAMP_SECONDS, like a
+// real disc spinning up. The ramp ends exactly at the end of the intro
+// (0.2 + 1.6 = 1.8 s), so the total rotation over the intro is
+// 0.5 * 110 * 1.6 = 88 degrees.
+private const val DISC_SPIN_START_SECONDS = 0.2f
+private const val DISC_SPIN_MAX_DEGREES_PER_SECOND = 110f
+private const val DISC_SPIN_RAMP_SECONDS = 1.6f
+
+// Disc blur-out during the outro window (1.5..1.8 s).
+private const val DISC_BLUR_MAX_DP = 18f
 
 /**
  * Process-level "intro already played" flag. It lives in a plain object
@@ -94,10 +108,22 @@ private fun BootIntro(onFinished: () -> Unit) {
 
     val elapsed = elapsedSeconds
     // Whole-intro fade-out in the last 0.3 s of the timeline.
-    val masterAlpha = 1f - fadeProgress(elapsed, 1.5f, INTRO_TOTAL_SECONDS)
+    val outroProgress = fadeProgress(elapsed, 1.5f, INTRO_TOTAL_SECONDS)
+    val masterAlpha = 1f - outroProgress
     val wavesAlpha = fadeProgress(elapsed, 0f, 0.45f) * masterAlpha
     val discAlpha = fadeProgress(elapsed, 0.2f, 0.75f) * masterAlpha
     val discScale = 0.92f + 0.08f * fadeProgress(elapsed, 0.2f, 0.75f)
+    val discRotation = discRotationDegrees(elapsed)
+    // The disc additionally blurs out over the outro window, dissolving
+    // into the home instead of only fading. Modifier.blur is backed by
+    // RenderEffect, so it is applied on API 31+ only; older APIs keep
+    // the plain fade.
+    val discBlurModifier =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && outroProgress > 0f) {
+            Modifier.blur((DISC_BLUR_MAX_DP * outroProgress).dp)
+        } else {
+            Modifier
+        }
     val titleAlpha = fadeProgress(elapsed, 0.55f, 0.95f) * masterAlpha
     val subtitleAlpha = fadeProgress(elapsed, 0.8f, 1.2f) * masterAlpha
 
@@ -142,8 +168,8 @@ private fun BootIntro(onFinished: () -> Unit) {
                             alpha = discAlpha
                             scaleX = discScale
                             scaleY = discScale
-                            rotationZ = elapsed * DISC_ROTATION_DEGREES_PER_SECOND
-                        },
+                            rotationZ = discRotation
+                        }.then(discBlurModifier),
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
@@ -214,6 +240,25 @@ private fun Sparkles(
                 alpha = (twinkle * alpha).coerceIn(0f, 1f),
             )
         }
+    }
+}
+
+/**
+ * Disc rotation in degrees at [elapsed] seconds: the closed-form
+ * integral of an angular velocity that ramps linearly from 0 to
+ * [DISC_SPIN_MAX_DEGREES_PER_SECOND] over [DISC_SPIN_RAMP_SECONDS]
+ * (constant angular acceleration, then constant top speed). Evaluated
+ * from the same frame clock as everything else, so the spin-up is as
+ * smooth as the display allows.
+ */
+private fun discRotationDegrees(elapsed: Float): Float {
+    val u = (elapsed - DISC_SPIN_START_SECONDS).coerceAtLeast(0f)
+    val acceleration = DISC_SPIN_MAX_DEGREES_PER_SECOND / DISC_SPIN_RAMP_SECONDS
+    return if (u <= DISC_SPIN_RAMP_SECONDS) {
+        0.5f * acceleration * u * u
+    } else {
+        0.5f * DISC_SPIN_MAX_DEGREES_PER_SECOND * DISC_SPIN_RAMP_SECONDS +
+            DISC_SPIN_MAX_DEGREES_PER_SECOND * (u - DISC_SPIN_RAMP_SECONDS)
     }
 }
 

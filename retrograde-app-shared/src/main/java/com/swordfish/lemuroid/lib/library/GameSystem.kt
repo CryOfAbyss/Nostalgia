@@ -793,7 +793,7 @@ data class GameSystem(
                                 ),
                             defaultSettings =
                                 listOf(
-                                    CoreVariable("swanstation_GPU_Renderer", "Vulkan"),
+                                    CoreVariable("swanstation_GPU_Renderer", "OpenGL"),
                                     CoreVariable("swanstation_GPU_ResolutionScale", "2"),
                                     CoreVariable("swanstation_GPU_PGXPEnable", "true"),
                                     CoreVariable("swanstation_GPU_TextureFilter", "Bilinear"),

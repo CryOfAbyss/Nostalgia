@@ -761,6 +761,43 @@ data class GameSystem(
                                             ControllerConfigs.PSX_DUALSHOCK,
                                         ),
                                 ),
+                            exposedSettings =
+                                listOf(
+                                    ExposedSetting(
+                                        "swanstation_GPU_ResolutionScale",
+                                        R.string.setting_swanstation_resolution_scale,
+                                    ),
+                                    ExposedSetting(
+                                        "swanstation_GPU_TextureFilter",
+                                        R.string.setting_swanstation_texture_filter,
+                                    ),
+                                    ExposedSetting(
+                                        "swanstation_GPU_PGXPEnable",
+                                        R.string.setting_swanstation_pgxp,
+                                    ),
+                                    ExposedSetting(
+                                        "swanstation_TextureReplacements_EnableVRAMWriteReplacements",
+                                        R.string.setting_swanstation_hd_textures,
+                                    ),
+                                ),
+                            exposedAdvancedSettings =
+                                listOf(
+                                    ExposedSetting(
+                                        "swanstation_GPU_Renderer",
+                                        R.string.setting_swanstation_renderer,
+                                    ),
+                                    ExposedSetting(
+                                        "swanstation_TextureReplacements_PreloadTextures",
+                                        R.string.setting_swanstation_preload_textures,
+                                    ),
+                                ),
+                            defaultSettings =
+                                listOf(
+                                    CoreVariable("swanstation_GPU_Renderer", "Vulkan"),
+                                    CoreVariable("swanstation_GPU_ResolutionScale", "2"),
+                                    CoreVariable("swanstation_GPU_PGXPEnable", "true"),
+                                    CoreVariable("swanstation_GPU_TextureFilter", "Bilinear"),
+                                ),
                             rumbleSupported = true,
                             supportsLibretroVFS = true,
                             skipDuplicateFrames = false,

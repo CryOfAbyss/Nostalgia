@@ -121,6 +121,8 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
         NostalgiaStorage.ensureFolders(this)
         NostalgiaStorage.requestAccessOnce(this)
+        com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
+            .scheduleLibrarySync(applicationContext)
 
         GlobalScope.safeLaunch {
             reviewManager.initialize(applicationContext)

@@ -43,6 +43,12 @@
     <string name="setting_mupen64plus_pak1">Player 1 Pak</string>
     <string name="setting_mupen64plus_pak2">Player 2 Pak</string>
     <string name="setting_pcsx_rearmed_frameskip">Frameskip</string>
+    <string name="setting_swanstation_resolution_scale">Resolution scale</string>
+    <string name="setting_swanstation_texture_filter">Texture filtering</string>
+    <string name="setting_swanstation_pgxp">PGXP geometry correction</string>
+    <string name="setting_swanstation_hd_textures">HD textures</string>
+    <string name="setting_swanstation_renderer">Renderer</string>
+    <string name="setting_swanstation_preload_textures">Preload HD textures</string>
     <string name="setting_pcsx_rearmed_drc">Dynamic recompiler</string>
     <string name="setting_ppsspp_auto_frameskip">Auto frameskip</string>
     <string name="setting_ppsspp_frameskip">Frameskip</string>

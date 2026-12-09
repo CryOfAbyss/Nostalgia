@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.lib.core
 
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.core.content.edit
 import com.fredporciuncula.flow.preferences.FlowSharedPreferences
 import com.swordfish.lemuroid.lib.library.CoreID
@@ -90,6 +91,15 @@ class CoresSelection(
 
     // TODO Also get rid of this when desmume is gone
     private fun getDefaultCoreForSystem(system: GameSystem): String {
+        // Nostalgia: SwanStation on 64-bit devices, PCSX-ReARMed on 32-bit
+        // only hardware (e.g. ARMv7 low-end phones).
+        if (system.id == SystemID.PSX) {
+            return if (Build.SUPPORTED_64_BIT_ABIS.isEmpty()) {
+                CoreID.PCSX_REARMED.coreName
+            } else {
+                CoreID.SWANSTATION.coreName
+            }
+        }
         if (system.id == SystemID.NDS) {
             return if (desmumeMigrationHandler.hasPendingDesmumeSaves()) {
                 CoreID.DESMUME.coreName

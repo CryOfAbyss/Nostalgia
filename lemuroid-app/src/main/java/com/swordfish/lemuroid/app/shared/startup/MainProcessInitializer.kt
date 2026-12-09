@@ -11,7 +11,10 @@ class MainProcessInitializer : Initializer<Unit> {
     override fun create(context: Context) {
         Timber.i("Requested initialization of main process tasks")
         SaveSyncWork.enqueueAutoWork(context, 0)
-        LibraryIndexScheduler.scheduleCoreUpdate(context)
+        // Nostalgia: cores are bundled inside the APK, so the upstream core
+        // download work is never scheduled. Its instantly-finishing
+        // foreground service crashed on Android 16 with
+        // ForegroundServiceDidNotStopInTimeException (crash-20261209-155304).
     }
 
     override fun dependencies(): List<Class<out Initializer<*>>> {

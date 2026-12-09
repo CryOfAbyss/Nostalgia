@@ -258,6 +258,7 @@
     <string name="xmb_browse_folder">Telusuri folder\u2026</string>
     <string name="xmb_game_folder">Folder game</string>
     <string name="xmb_refresh">Segarkan</string>
+    <string name="xmb_settings_system">Sistem</string>
     <string name="xmb_settings_main">Pengaturan</string>
     <string name="xmb_settings_advanced">Pengaturan lanjutan</string>
     <string name="xmb_settings_bios">BIOS</string>

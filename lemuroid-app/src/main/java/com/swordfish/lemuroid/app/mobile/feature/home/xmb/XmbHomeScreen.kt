@@ -325,6 +325,11 @@ private fun XmbCategoryContent(
         XmbCategory.SETTINGS ->
             XmbActionList {
                 XmbActionRow(
+                    icon = Icons.Outlined.VideogameAsset,
+                    title = stringResource(id = R.string.xmb_settings_system),
+                    onClick = { onNavigateToRoute(MainRoute.SYSTEMS) },
+                )
+                XmbActionRow(
                     icon = Icons.Outlined.Settings,
                     title = stringResource(id = R.string.xmb_settings_main),
                     onClick = { onNavigateToRoute(MainRoute.SETTINGS) },

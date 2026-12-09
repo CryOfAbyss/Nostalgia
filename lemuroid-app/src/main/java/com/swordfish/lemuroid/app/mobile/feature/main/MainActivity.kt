@@ -33,8 +33,8 @@ import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive
 import com.swordfish.lemuroid.app.nostalgia.requestNostalgiaNotificationsOnce
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
-import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
+import com.swordfish.lemuroid.app.mobile.feature.home.xmb.XmbHomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchScreen
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchViewModel
 import com.swordfish.lemuroid.app.mobile.feature.settings.advanced.AdvancedSettingsScreen
@@ -202,7 +202,10 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     startDestination = MainRoute.HOME.route,
                 ) {
                     composable(MainRoute.HOME) {
-                        HomeScreen(
+                        // Stage 5a: the HOME destination now renders the
+                        // XMB home. Game clicks keep flowing through the
+                        // same onGameClick / GameInteractor path.
+                        XmbHomeScreen(
                             modifier = Modifier.padding(padding),
                             viewModel =
                                 viewModel(
@@ -215,7 +218,8 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                                 ),
                             onGameClick = onGameClick,
                             onGameLongClick = onGameLongClick,
-                            onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
+                            onNavigateToRoute = { navController.navigateToRoute(it) },
+                            onHelpPressed = onHelpPressed,
                         )
                     }
                     composable(MainRoute.FAVORITES) {

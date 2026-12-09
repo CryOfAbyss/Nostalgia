@@ -248,4 +248,24 @@
     <string name="tilt_configuration_buttons_l1_r1">L1 - R1</string>
     <string name="tilt_configuration_buttons_l2_r2">L2 - R2</string>
 
+    <string name="xmb_app_name">Nostalgia</string>
+    <string name="xmb_app_subtitle">Rebuild by CryOfAbyssTEAM</string>
+    <string name="xmb_category_recent">Terbaru</string>
+    <string name="xmb_category_games">Game</string>
+    <string name="xmb_category_browse">Telusuri</string>
+    <string name="xmb_category_settings">Pengaturan</string>
+    <string name="xmb_category_about">Tentang</string>
+    <string name="xmb_browse_folder">Telusuri folder\u2026</string>
+    <string name="xmb_game_folder">Folder game</string>
+    <string name="xmb_refresh">Segarkan</string>
+    <string name="xmb_settings_main">Pengaturan</string>
+    <string name="xmb_settings_advanced">Pengaturan lanjutan</string>
+    <string name="xmb_settings_bios">BIOS</string>
+    <string name="xmb_settings_cores">Pilih core</string>
+    <string name="xmb_about_version">Versi</string>
+    <string name="xmb_about_credits">Kredit</string>
+    <string name="xmb_about_license">Lisensi</string>
+    <string name="xmb_exit">Keluar</string>
+    <string name="xmb_no_games">Belum ada game. Taruh game PS1 di folder Game, lalu pilih Segarkan di Telusuri.</string>
+
 </resources>

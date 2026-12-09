@@ -304,6 +304,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
         // replaces the Edit Controls dialog for the PSX pads and sits
         // above everything else on the game screen.
         if (isPsxPad && showEditControlsState.value && touchControllerSettings != null) {
+          CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme()) {
             PsxTouchEditorOverlay(
                 settings = touchControllerSettings,
                 dualShock = isDualShockPad,
@@ -323,6 +324,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 },
                 hapticFeedbackType = padHapticFeedback,
             )
+          }
         }
     }
 }

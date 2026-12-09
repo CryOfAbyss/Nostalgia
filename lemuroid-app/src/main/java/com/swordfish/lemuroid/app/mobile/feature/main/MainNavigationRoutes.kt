@@ -43,6 +43,9 @@ enum class MainRoute(
     HOME(
         route = "home",
         titleId = R.string.title_home,
+        // Stage 5a polish: the XMB home carries its own navigation, so the
+        // stock bottom navigation bar is hidden on this destination.
+        showBottomNavigation = false,
     ),
     FAVORITES(
         route = "favorites",

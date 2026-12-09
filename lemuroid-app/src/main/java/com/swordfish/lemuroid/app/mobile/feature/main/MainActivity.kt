@@ -186,13 +186,18 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
             Scaffold(
                 topBar = {
-                    MainTopBar(
-                        currentRoute = currentRoute,
-                        navController = navController,
-                        onHelpPressed = onHelpPressed,
-                        mainUIState = mainUIState,
-                        onUpdateQueryString = { mainViewModel.changeQueryString(it) },
-                    )
+                    // Stage 5a polish: the XMB home is a full-screen surface
+                    // with its own header, so the stock top bar is hidden on
+                    // the HOME destination (it returns on every other route).
+                    if (currentRoute != MainRoute.HOME) {
+                        MainTopBar(
+                            currentRoute = currentRoute,
+                            navController = navController,
+                            onHelpPressed = onHelpPressed,
+                            mainUIState = mainUIState,
+                            onUpdateQueryString = { mainViewModel.changeQueryString(it) },
+                        )
+                    }
                 },
                 bottomBar = { MainNavigationBar(currentRoute, navController) },
             ) { padding ->

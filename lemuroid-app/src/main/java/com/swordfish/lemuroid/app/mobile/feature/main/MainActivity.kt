@@ -29,6 +29,8 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesScreen
+import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
+import com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
@@ -116,8 +118,8 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         )
         super.onCreate(savedInstanceState)
 
-        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.ensureFolders(this)
-        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.requestAccessOnce(this)
+        NostalgiaStorage.ensureFolders(this)
+        NostalgiaStorage.requestAccessOnce(this)
 
         GlobalScope.safeLaunch {
             reviewManager.initialize(applicationContext)
@@ -387,13 +389,13 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
     override fun onResume() {
         super.onResume()
-        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.ensureFolders(this)
+        NostalgiaStorage.ensureFolders(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive()
+            applyNostalgiaImmersive()
         }
     }
 

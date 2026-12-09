@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.game
 
 import androidx.compose.runtime.Composable
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuActivity
+import com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 
@@ -14,7 +15,7 @@ class GameActivity : BaseGameActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            com.swordfish.lemuroid.app.nostalgia.applyNostalgiaImmersive()
+            applyNostalgiaImmersive()
         }
     }
 

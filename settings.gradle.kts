@@ -19,7 +19,7 @@ include(
     ":baselineprofile"
 )
 
-project(":bundled-cores").projectDir = File("lemuroid-cores/bundled-cores")
+project(":bundled-cores").projectDir = File("bundled-cores")
 
 fun usePlayDynamicFeatures(): Boolean {
     val task = gradle.startParameter.taskRequests.toString()

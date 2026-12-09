@@ -49,9 +49,35 @@ object NostalgiaStorage {
         return try {
             val root = rootDir()
             SUBFOLDERS.forEach { File(root, it).mkdirs() }
-            if (root.isDirectory) root else null
+            if (root.isDirectory) {
+                defaultRomsFolder(context, File(root, "Game"))
+                root
+            } else {
+                null
+            }
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /** Points the library at the Game folder until the user picks another one. */
+    private fun defaultRomsFolder(
+        context: Context,
+        gameFolder: File,
+    ) {
+        try {
+            val prefs =
+                com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+                    .getLegacySharedPreferences(context)
+            val key =
+                context.getString(
+                    com.swordfish.lemuroid.lib.R.string.pref_key_legacy_external_folder,
+                )
+            if (prefs.getString(key, null) == null) {
+                prefs.edit().putString(key, gameFolder.absolutePath).apply()
+            }
+        } catch (e: Exception) {
+            // The folder picker in the app remains available as a fallback.
         }
     }
 
@@ -136,6 +162,28 @@ object NostalgiaCrashLogger {
             }
         }
     }
+}
+
+/**
+ * Asks for the notification permission as part of the first-run permission
+ * flow (once storage access is in place), so it never has to surface as a
+ * card on the Home screen.
+ */
+fun Activity.requestNostalgiaNotificationsOnce() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (!NostalgiaStorage.hasAccess(this)) return
+    val granted =
+        ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    if (granted) return
+    val prefs = getSharedPreferences("nostalgia", Context.MODE_PRIVATE)
+    if (prefs.getBoolean("notif_requested", false)) return
+    prefs.edit().putBoolean("notif_requested", true).apply()
+    androidx.core.app.ActivityCompat.requestPermissions(
+        this,
+        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+        1001,
+    )
 }
 
 /** Immersive fullscreen: system bars hidden, revealed briefly by an edge swipe. */

@@ -45,7 +45,9 @@ class LibretroDBMetadataProvider(private val ovgdbManager: LibretroDBManager) :
 
         metadata?.let { Timber.d("Metadata retrieved for item: $it") }
 
-        return metadata
+        // Nostalgia is a PlayStation 1 only build: metadata for any other
+        // system is discarded, so foreign ROMs never enter the library.
+        return metadata?.takeIf { it.system == SystemID.PSX.dbname }
     }
 
     private fun convertToGameMetadata(rom: LibretroRom): GameMetadata {
@@ -79,10 +81,13 @@ class LibretroDBMetadataProvider(private val ovgdbManager: LibretroDBManager) :
     }
 
     private fun findByPathAndSupportedExtension(file: StorageFile): GameMetadata? {
+        // Nostalgia: PS1 games are recognized by extension alone, in any
+        // folder. Upstream required the parent folder to be named after the
+        // system ("psx"), which our fixed Game folder does not satisfy.
         val system =
             sortedSystemIds
-                .filter { parentContainsSystem(file.path, it) }
                 .map { GameSystem.findById(it) }
+                .filter { it.id == SystemID.PSX }
                 .filter { it.scanOptions.scanByPathAndSupportedExtensions }
                 .firstOrNull { it.supportedExtensions.contains(file.extension) }
 

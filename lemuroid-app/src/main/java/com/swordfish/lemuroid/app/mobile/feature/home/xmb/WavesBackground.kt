@@ -24,6 +24,12 @@ private val XmbAccent = Color(0xFF8FB4E3)
  * resolution independent. The drift is driven by real frame timestamps
  * (withFrameNanos), never by a fixed frame step, so the motion stays
  * smooth at 60/90/120 Hz.
+ *
+ * The published time advances in ~33 ms steps rather than every frame:
+ * the fastest wave phase moves at 0.22 rad/s, so ~30 Hz updates are
+ * visually identical, while the full-screen canvas is redrawn half as
+ * often at 60 Hz (a quarter as often at 120 Hz) — leaving GPU time
+ * for the lists scrolling on top of it.
  */
 @Composable
 fun WavesBackground(modifier: Modifier = Modifier) {
@@ -31,12 +37,17 @@ fun WavesBackground(modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) {
         var startNanos = -1L
+        var lastPublishNanos = -1L
         while (true) {
             withFrameNanos { frameNanos ->
                 if (startNanos < 0L) {
                     startNanos = frameNanos
+                    lastPublishNanos = frameNanos
                 }
-                timeSeconds = (frameNanos - startNanos) / 1_000_000_000f
+                if (frameNanos - lastPublishNanos >= 33_000_000L) {
+                    lastPublishNanos = frameNanos
+                    timeSeconds = (frameNanos - startNanos) / 1_000_000_000f
+                }
             }
         }
     }

@@ -3,12 +3,13 @@ package com.swordfish.lemuroid.app.mobile.feature.home.xmb
 import android.app.Activity
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -185,8 +187,12 @@ fun XmbHomeScreen(
             AnimatedContent(
                 targetState = selectedCategory,
                 transitionSpec = {
-                    (fadeIn(tween(320)) + slideInHorizontally(tween(320)) { it / 8 }) togetherWith
-                        fadeOut(tween(180))
+                    // No size transform: the default one animates the
+                    // container's layout size, costing a layout pass on
+                    // every frame. The fade/slide below runs entirely
+                    // in the graphics layer.
+                    ((fadeIn(tween(320)) + slideInHorizontally(tween(320)) { it / 8 }) togetherWith
+                        fadeOut(tween(180))) using null
                 },
                 label = "xmbCategoryContent",
             ) { category ->
@@ -329,10 +335,13 @@ private fun XmbCategoryBar(
     ) {
         XmbCategory.values().forEach { category ->
             val isSelected = category == selected
-            val iconSize by animateDpAsState(
-                targetValue = if (isSelected) 34.dp else 25.dp,
+            // 34/25 end scale, applied in the graphics layer: animating
+            // the dp size instead would re-measure the whole category
+            // row on every frame of the 320 ms animation.
+            val iconScale by animateFloatAsState(
+                targetValue = if (isSelected) 34f / 25f else 1f,
                 animationSpec = tween(320),
-                label = "xmbCategoryIconSize",
+                label = "xmbCategoryIconScale",
             )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -346,7 +355,13 @@ private fun XmbCategoryBar(
                     imageVector = category.icon,
                     contentDescription = stringResource(id = category.labelRes),
                     tint = if (isSelected) XmbWhite else XmbDimmed,
-                    modifier = Modifier.size(iconSize),
+                    modifier =
+                        Modifier
+                            .size(25.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(

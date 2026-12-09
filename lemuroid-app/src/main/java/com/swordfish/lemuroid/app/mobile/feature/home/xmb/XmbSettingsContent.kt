@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -170,8 +171,12 @@ fun XmbSettingsContent(
             AnimatedContent(
                 targetState = selectedPage,
                 transitionSpec = {
-                    (fadeIn(tween(320)) + slideInHorizontally(tween(320)) { it / 8 }) togetherWith
-                        fadeOut(tween(180))
+                    // No size transform: the default one animates the
+                    // container's layout size, costing a layout pass on
+                    // every frame. The fade/slide below runs entirely
+                    // in the graphics layer.
+                    ((fadeIn(tween(320)) + slideInHorizontally(tween(320)) { it / 8 }) togetherWith
+                        fadeOut(tween(180))) using null
                 },
                 label = "xmbSettingsPageContent",
             ) { page ->

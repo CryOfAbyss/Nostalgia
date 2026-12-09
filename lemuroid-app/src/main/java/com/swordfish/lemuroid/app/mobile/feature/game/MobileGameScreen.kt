@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.RotateLeft
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
@@ -51,6 +55,8 @@ import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
+import com.swordfish.lemuroid.app.utils.android.settings.booleanPreferenceState
+import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.touchinput.controller.R
@@ -219,6 +225,77 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 CircularProgressIndicator()
             }
         }
+
+        // Nostalgia: FPS counter + watermark overlay, toggled by the
+        // "Show FPS" switch on the XMB Grafis page (pref_key_show_fps).
+        val showFps =
+            booleanPreferenceState(
+                com.swordfish.lemuroid.R.string.pref_key_show_fps,
+                false,
+            )
+        if (showFps.value) {
+            FpsOverlay(viewModel = viewModel)
+        }
+    }
+}
+
+/**
+ * Real FPS counter: LibretroDroid exposes no frame-rate API, but
+ * GLRetroView emits a FrameRendered event for every frame the core
+ * actually presents, so counting those events over a sliding window is
+ * the truthful presented frame rate. The CryOfAbyssTEAM watermark is
+ * drawn directly beneath the counter (the watermark follows the FPS
+ * counter, as in PPSSPP Classic).
+ */
+@Composable
+private fun FpsOverlay(viewModel: BaseGameScreenViewModel) {
+    val fpsState = remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        val retroView = viewModel.retroGameView.retroGameViewFlow()
+        var frames = 0
+        var windowStart = System.nanoTime()
+        retroView.getGLRetroEvents().collect { event ->
+            if (event is GLRetroView.GLRetroEvents.FrameRendered) {
+                frames++
+                val now = System.nanoTime()
+                val elapsedMs = (now - windowStart) / 1_000_000L
+                if (elapsedMs >= 500L) {
+                    fpsState.value = (frames * 1000L / elapsedMs).toInt()
+                    frames = 0
+                    windowStart = now
+                }
+            }
+        }
+    }
+
+    Column(modifier = Modifier.padding(start = 16.dp, top = 16.dp)) {
+        Text(
+            text = "${fpsState.value} FPS",
+            color = Color.White,
+            style =
+                MaterialTheme.typography.titleMedium.copy(
+                    shadow =
+                        Shadow(
+                            color = Color.Black,
+                            offset = Offset(1f, 1f),
+                            blurRadius = 3f,
+                        ),
+                ),
+        )
+        Text(
+            text = "CryOfAbyssTEAM",
+            color = Color.White.copy(alpha = 0.75f),
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    shadow =
+                        Shadow(
+                            color = Color.Black,
+                            offset = Offset(1f, 1f),
+                            blurRadius = 3f,
+                        ),
+                ),
+        )
     }
 }
 

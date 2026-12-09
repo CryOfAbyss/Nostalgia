@@ -61,4 +61,27 @@
     <string name="xmb_license_pcsx_title">PCSX-ReARMed</string>
     <string name="xmb_license_pcsx_summary">Core PlayStation \u2014 dirilis di bawah GNU GPL v2.0.</string>
     <string name="xmb_license_full_text_note">Teks lengkap lisensi tersedia di repositori proyek dan di halaman lisensi bawaan aplikasi.</string>
+    <string name="xmb_graphics_group_display">Tampilan</string>
+    <string name="xmb_graphics_show_fps">Tampilkan FPS</string>
+    <string name="xmb_sound_low_latency">Audio Latensi Rendah</string>
+    <string name="xmb_controls_haptic_feedback">Umpan Balik Sentuh</string>
+    <string name="xmb_controls_group_vibrator">Vibrator</string>
+    <string name="xmb_controls_rumble">Getar Game</string>
+    <string name="xmb_controls_device_rumble">Vibrator HP</string>
+    <string name="xmb_controls_tilt_sensitivity">Sensitivitas Kemiringan</string>
+    <string name="xmb_system_autosave">Simpan Otomatis</string>
+    <string name="xmb_system_screen_filter">Filter Layar</string>
+    <string name="xmb_system_viewport_alignment">Posisi Layar</string>
+    <string name="xmb_advanced_save_sync">Sinkronisasi Save</string>
+    <string name="xmb_advanced_save_sync_auto">Sinkronisasi Save Otomatis</string>
+    <string name="xmb_advanced_max_cache_size">Ukuran Cache Maksimum</string>
+    <string name="xmb_bios_group_known">BIOS yang Dikenali</string>
+    <string name="xmb_bios_detected">Terdeteksi</string>
+    <string name="xmb_bios_missing">Tidak Terdeteksi</string>
+    <string name="xmb_bios_group_system_files">Di folder sistem</string>
+    <string name="xmb_bios_group_external_files">Di folder BIOS</string>
+    <string name="xmb_bios_no_files">Tidak ada file .bin ditemukan.</string>
+    <string name="xmb_bios_guidance">Taruh file BIOS PS1 (.bin) di folder NOSTALGIA-Emulator/BIOS. File disalin otomatis ke folder sistem saat aplikasi dibuka. SwanStation membutuhkan BIOS asli untuk menjalankan game.</string>
+    <string name="xmb_core_active">Aktif</string>
+    <string name="game_menu_core_options">Opsi Core</string>
 </resources>

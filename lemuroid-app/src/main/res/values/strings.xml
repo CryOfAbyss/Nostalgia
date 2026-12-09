@@ -306,5 +306,28 @@
     <string name="xmb_license_pcsx_title">PCSX-ReARMed</string>
     <string name="xmb_license_pcsx_summary">PlayStation core \u2014 released under GNU GPL v2.0.</string>
     <string name="xmb_license_full_text_note">Full license texts are available in the project repository and in the bundled licenses page.</string>
+    <string name="xmb_graphics_group_display">Display</string>
+    <string name="xmb_graphics_show_fps">Show FPS</string>
+    <string name="xmb_sound_low_latency">Low-latency audio</string>
+    <string name="xmb_controls_haptic_feedback">Touch feedback</string>
+    <string name="xmb_controls_group_vibrator">Vibrator</string>
+    <string name="xmb_controls_rumble">Game rumble</string>
+    <string name="xmb_controls_device_rumble">Device vibrator</string>
+    <string name="xmb_controls_tilt_sensitivity">Tilt sensitivity</string>
+    <string name="xmb_system_autosave">Auto-save</string>
+    <string name="xmb_system_screen_filter">Screen filter</string>
+    <string name="xmb_system_viewport_alignment">Viewport alignment</string>
+    <string name="xmb_advanced_save_sync">Save sync</string>
+    <string name="xmb_advanced_save_sync_auto">Automatic save sync</string>
+    <string name="xmb_advanced_max_cache_size">Maximum cache size</string>
+    <string name="xmb_bios_group_known">Known BIOS</string>
+    <string name="xmb_bios_detected">Detected</string>
+    <string name="xmb_bios_missing">Not detected</string>
+    <string name="xmb_bios_group_system_files">In the system folder</string>
+    <string name="xmb_bios_group_external_files">In the BIOS folder</string>
+    <string name="xmb_bios_no_files">No .bin files found.</string>
+    <string name="xmb_bios_guidance">Put PS1 BIOS files (.bin) in the NOSTALGIA-Emulator/BIOS folder. They are copied into the system folder automatically when the app starts. SwanStation needs a real BIOS to boot games.</string>
+    <string name="xmb_core_active">Active</string>
+    <string name="game_menu_core_options">Core options</string>
 
 </resources>

@@ -142,12 +142,16 @@ fun GameMenuHomeScreen(
         )
 
         if (gameMenuRequest.advancedCoreOptions.isNotEmpty() || gameMenuRequest.coreOptions.isNotEmpty()) {
+            // Nostalgia: labelled "Core options" instead of the generic
+            // upstream "Settings" — this entry is where the running core's
+            // options (renderer, resolution scale, PGXP, texture filter,
+            // HD textures) live, and the generic label hid them.
             LemuroidSettingsMenuLink(
-                title = { Text(text = stringResource(id = R.string.game_menu_settings)) },
+                title = { Text(text = stringResource(id = R.string.game_menu_core_options)) },
                 icon = {
                     Icon(
                         painterResource(R.drawable.ic_menu_settings),
-                        contentDescription = stringResource(id = R.string.game_menu_settings),
+                        contentDescription = stringResource(id = R.string.game_menu_core_options),
                     )
                 },
                 onClick = { navController.navigateToRoute(GameMenuRoute.OPTIONS) },

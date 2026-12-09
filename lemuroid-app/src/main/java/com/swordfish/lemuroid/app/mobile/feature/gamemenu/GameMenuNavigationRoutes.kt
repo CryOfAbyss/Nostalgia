@@ -41,7 +41,7 @@ enum class GameMenuRoute(
     ),
     OPTIONS(
         route = "options",
-        titleId = R.string.game_menu_settings,
+        titleId = R.string.game_menu_core_options,
         parent = HOME,
     ),
     ;

@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.mobile.feature.home.xmb
 import android.app.Activity
 import android.content.SharedPreferences
 import android.os.Build
+import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -47,9 +48,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,10 +67,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
+import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.shared.coreoptions.CoreOptionsPreferenceHelper
 import com.swordfish.lemuroid.app.utils.android.settings.booleanPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.indexPreferenceState
+import com.swordfish.lemuroid.app.utils.android.settings.intPreferenceState
+import com.swordfish.lemuroid.app.utils.android.stringListResource
 import com.swordfish.lemuroid.lib.android.RetrogradeLocale
+import com.swordfish.lemuroid.lib.bios.Bios
+import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.library.CoreID
@@ -76,6 +84,11 @@ import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import com.swordfish.lemuroid.lib.storage.cache.CacheCleaner
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val XmbWhite = Color.White
 private val XmbDimmed = Color.White.copy(alpha = 0.50f)
@@ -110,7 +123,12 @@ fun XmbSettingsContent(
 ) {
     val context = LocalContext.current
     val prefs = remember { SharedPreferencesHelper.getSharedPreferences(context) }
-    val coreConfig = remember(resumeTick) { resolveActivePsxCoreConfig(prefs) }
+    // Held as state (not just remember) so the Core page can switch the
+    // active core in place and the Grafis page re-renders against the new
+    // core immediately; resumeTick still re-reads the stored selection
+    // whenever the user returns from the stock core-selection screen.
+    var coreConfig by remember { mutableStateOf(resolveActivePsxCoreConfig(prefs)) }
+    LaunchedEffect(resumeTick) { coreConfig = resolveActivePsxCoreConfig(prefs) }
     val graphicsOptionLabels =
         remember(coreConfig) { resolveGraphicsOptionLabels(context, coreConfig) }
 
@@ -170,23 +188,29 @@ fun XmbSettingsContent(
                         )
                     XmbSettingsPage.LANGUAGE -> XmbLanguagePageContent()
                     XmbSettingsPage.SOUND ->
-                        XmbSettingsOpenPage(page) { onNavigateToRoute(MainRoute.SETTINGS) }
+                        XmbSoundPageContent(page) { onNavigateToRoute(MainRoute.SETTINGS) }
                     XmbSettingsPage.CONTROLS ->
-                        XmbSettingsOpenPage(page) {
+                        XmbControlsPageContent(page) {
                             onNavigateToRoute(MainRoute.SETTINGS_INPUT_DEVICES)
                         }
                     XmbSettingsPage.SYSTEM ->
-                        XmbSettingsOpenPage(page) { onNavigateToRoute(MainRoute.SYSTEMS) }
+                        XmbSystemPageContent(page) { onNavigateToRoute(MainRoute.SYSTEMS) }
                     XmbSettingsPage.ADVANCED ->
-                        XmbSettingsOpenPage(page) {
+                        XmbAdvancedPageContent(page) {
                             onNavigateToRoute(MainRoute.SETTINGS_ADVANCED)
                         }
                     XmbSettingsPage.BIOS ->
-                        XmbSettingsOpenPage(page) { onNavigateToRoute(MainRoute.SETTINGS_BIOS) }
+                        XmbBiosPageContent(page) { onNavigateToRoute(MainRoute.SETTINGS_BIOS) }
                     XmbSettingsPage.CORE ->
-                        XmbSettingsOpenPage(page) {
-                            onNavigateToRoute(MainRoute.SETTINGS_CORES_SELECTION)
-                        }
+                        XmbCorePageContent(
+                            page = page,
+                            prefs = prefs,
+                            activeCoreConfig = coreConfig,
+                            onCoreSelected = { coreConfig = it },
+                            onOpenFullPage = {
+                                onNavigateToRoute(MainRoute.SETTINGS_CORES_SELECTION)
+                            },
+                        )
                 }
             }
         }
@@ -234,11 +258,12 @@ private fun XmbPageRow(
 }
 
 /**
- * Interim content for pages whose full screen still lives outside the
- * XMB: a single honest row that opens the existing destination.
+ * Row that opens the page's full stock screen. Filled pages keep it at
+ * the bottom for everything that still lives outside the XMB (physical
+ * gamepad bindings, save-sync provider setup, other systems' cores).
  */
 @Composable
-private fun XmbSettingsOpenPage(
+private fun XmbOpenPageRow(
     page: XmbSettingsPage,
     onOpen: () -> Unit,
 ) {
@@ -655,6 +680,18 @@ private fun XmbGraphicsPageContent(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(14.dp))
+        XmbGroupHeader(R.string.xmb_graphics_group_display)
+        Spacer(modifier = Modifier.height(4.dp))
+        // Show FPS: the single home of this switch (PPSSPP Graphic Setup
+        // layout). It drives the in-game overlay in MobileGameScreen,
+        // which counts GLRetroView FrameRendered events; the watermark
+        // is drawn together with the counter there.
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_graphics_show_fps),
+            prefKey = stringResource(id = R.string.pref_key_show_fps),
+            default = false,
+        )
         Spacer(modifier = Modifier.height(16.dp))
         // One-tap return to core defaults: clears every stored PSX core
         // variable (cv_psx_*), so a bad stored combination (e.g. an old
@@ -700,6 +737,7 @@ private fun XmbSwitchRowLayout(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier =
@@ -711,12 +749,128 @@ private fun XmbSwitchRowLayout(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = XmbWhite.copy(alpha = 0.92f),
+            color = if (enabled) XmbWhite.copy(alpha = 0.92f) else XmbDimmed,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+/**
+ * Switch bound to a plain boolean app preference through the same
+ * state helper (and the same harmony SharedPreferences) the stock
+ * settings screens use, so both UIs always agree on the value.
+ */
+@Composable
+private fun XmbPrefSwitchRow(
+    title: String,
+    prefKey: String,
+    default: Boolean,
+    enabled: Boolean = true,
+) {
+    val state = booleanPreferenceState(prefKey, default)
+    XmbSwitchRowLayout(
+        title = title,
+        checked = state.value,
+        onCheckedChange = { state.value = it },
+        enabled = enabled,
+    )
+}
+
+/** A string-valued app preference rendered as a value row + picker. */
+private class XmbStringPref(
+    val id: String,
+    @StringRes val titleRes: Int,
+    val prefKey: String,
+    val defaultValue: String,
+    val values: List<String>,
+    val labels: List<String>,
+)
+
+/** Value-row rendering of a string preference (see [XmbStringPref]). */
+@Composable
+private fun XmbStringPrefRow(
+    pref: XmbStringPref,
+    onClick: () -> Unit,
+) {
+    XmbCoreValueRow(
+        title = stringResource(id = pref.titleRes),
+        prefKey = pref.prefKey,
+        spec = XmbCoreVariableSpec(pref.values, pref.labels, pref.defaultValue),
+        defaultValue = pref.defaultValue,
+        onClick = onClick,
+    )
+}
+
+/**
+ * Picker for a string preference: the shared picker component of the
+ * Grafis page, writing through indexPreferenceState exactly like the
+ * stock settings lists do.
+ */
+@Composable
+private fun XmbStringPrefPicker(
+    pref: XmbStringPref,
+    onBack: () -> Unit,
+) {
+    XmbCoreVariablePicker(
+        title = stringResource(id = pref.titleRes),
+        prefKey = pref.prefKey,
+        spec = XmbCoreVariableSpec(pref.values, pref.labels, pref.defaultValue),
+        defaultValue = pref.defaultValue,
+        onBack = onBack,
+    )
+}
+
+/** Group header used by the filled settings pages. */
+@Composable
+private fun XmbGroupHeader(@StringRes titleRes: Int) {
+    Text(
+        text = stringResource(id = titleRes),
+        style = MaterialTheme.typography.titleSmall,
+        color = XmbWhite.copy(alpha = 0.75f),
+    )
+}
+
+/** Non-interactive row: bright label on the left, dimmed value on the right. */
+@Composable
+private fun XmbInfoRow(
+    title: String,
+    value: String,
+    subtitle: String? = null,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = XmbWhite.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = XmbDimmed,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = XmbDimmed,
+            maxLines = 1,
+        )
     }
 }
 
@@ -878,6 +1032,481 @@ private fun XmbBackRow(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             color = XmbWhite.copy(alpha = 0.92f),
         )
+    }
+}
+
+// ---------------------------------------------------------------------
+// Suara / Kontrol / Sistem / Lanjutan / BIOS / Core pages (run 20).
+// Every control below reads and writes the same preference keys, with
+// the same defaults, as the stock settings screens (via the same
+// preference state helpers over the same harmony SharedPreferences),
+// so the XMB and the stock UI can never disagree. Each page keeps the
+// open-page row at the bottom for what still lives outside the XMB.
+// ---------------------------------------------------------------------
+
+@Composable
+private fun XmbSoundPageContent(
+    page: XmbSettingsPage,
+    onOpenFullPage: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        // The app's only real audio preference; the stock UI binds it in
+        // AdvancedSettingsScreen with default false.
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_sound_low_latency),
+            prefKey = stringResource(id = R.string.pref_key_low_latency_audio),
+            default = false,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+    }
+}
+
+@Composable
+private fun XmbControlsPageContent(
+    page: XmbSettingsPage,
+    onOpenFullPage: () -> Unit,
+) {
+    val hapticPref =
+        XmbStringPref(
+            id = "haptic_feedback",
+            titleRes = R.string.xmb_controls_haptic_feedback,
+            prefKey = stringResource(id = R.string.pref_key_haptic_feedback_mode),
+            defaultValue = "press",
+            values = stringListResource(R.array.pref_key_haptic_feedback_mode_values),
+            labels =
+                stringListResource(R.array.pref_key_haptic_feedback_mode_display_names),
+        )
+    var showTiltPicker by remember { mutableStateOf(false) }
+    if (showTiltPicker) {
+        XmbTiltSensitivityPicker(onBack = { showTiltPicker = false })
+        return
+    }
+    var showHapticPicker by remember { mutableStateOf(false) }
+    if (showHapticPicker) {
+        XmbStringPrefPicker(pref = hapticPref, onBack = { showHapticPicker = false })
+        return
+    }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        XmbStringPrefRow(pref = hapticPref, onClick = { showHapticPicker = true })
+        Spacer(modifier = Modifier.height(14.dp))
+        XmbGroupHeader(R.string.xmb_controls_group_vibrator)
+        Spacer(modifier = Modifier.height(4.dp))
+        // Same keys/defaults as the stock Advanced settings screen; the
+        // device-vibrator switch is only enabled while game rumble is
+        // on, mirroring the stock dependency.
+        val rumbleState =
+            booleanPreferenceState(
+                stringResource(id = R.string.pref_key_enable_rumble),
+                false,
+            )
+        XmbSwitchRowLayout(
+            title = stringResource(id = R.string.xmb_controls_rumble),
+            checked = rumbleState.value,
+            onCheckedChange = { rumbleState.value = it },
+        )
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_controls_device_rumble),
+            prefKey = stringResource(id = R.string.pref_key_enable_device_rumble),
+            default = false,
+            enabled = rumbleState.value,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        XmbTiltSensitivityRow(onClick = { showTiltPicker = true })
+        Spacer(modifier = Modifier.height(16.dp))
+        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+    }
+}
+
+@Composable
+private fun XmbTiltSensitivityRow(onClick: () -> Unit) {
+    val state =
+        intPreferenceState(
+            stringResource(id = R.string.pref_key_tilt_sensitivity_index),
+            6,
+        )
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(id = R.string.xmb_controls_tilt_sensitivity),
+            style = MaterialTheme.typography.titleMedium,
+            color = XmbWhite.copy(alpha = 0.92f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = state.value.coerceIn(0, 10).toString(),
+            style = MaterialTheme.typography.titleMedium,
+            color = XmbDimmed,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun XmbTiltSensitivityPicker(onBack: () -> Unit) {
+    val state =
+        intPreferenceState(
+            stringResource(id = R.string.pref_key_tilt_sensitivity_index),
+            6,
+        )
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        XmbBackRow(onBack = onBack)
+        Text(
+            text = stringResource(id = R.string.xmb_controls_tilt_sensitivity),
+            style = MaterialTheme.typography.titleSmall,
+            color = XmbWhite.copy(alpha = 0.75f),
+            modifier = Modifier.padding(vertical = 6.dp),
+        )
+        // Stock range: an Int index 0..10 (SettingsManager maps it to a
+        // fraction of 10), edited by the stock UI as a slider.
+        (0..10).forEach { value ->
+            val isCurrent = state.value == value
+            val labelStyle =
+                if (isCurrent) {
+                    MaterialTheme.typography.titleMedium.copy(
+                        shadow =
+                            Shadow(color = Color.White, offset = Offset.Zero, blurRadius = 5f),
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium
+                }
+            Text(
+                text = value.toString(),
+                style = labelStyle,
+                color = if (isCurrent) XmbWhite else XmbDimmed,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            state.value = value
+                            onBack()
+                        }
+                        .padding(vertical = 9.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun XmbSystemPageContent(
+    page: XmbSettingsPage,
+    onOpenFullPage: () -> Unit,
+) {
+    val stringPrefs =
+        listOf(
+            XmbStringPref(
+                id = "screen_filter",
+                titleRes = R.string.xmb_system_screen_filter,
+                prefKey = stringResource(id = R.string.pref_key_shader_filter),
+                defaultValue = "auto",
+                values = stringListResource(R.array.pref_key_shader_filter_values),
+                labels = stringListResource(R.array.pref_key_shader_filter_display_names),
+            ),
+            XmbStringPref(
+                id = "viewport_alignment",
+                titleRes = R.string.xmb_system_viewport_alignment,
+                prefKey = stringResource(id = R.string.pref_key_viewport_alignment),
+                defaultValue = "center",
+                values = stringListResource(R.array.pref_key_viewport_alignment_values),
+                labels =
+                    stringListResource(R.array.pref_key_viewport_alignment_display_names),
+            ),
+        )
+    var pickerId by remember { mutableStateOf<String?>(null) }
+    val picker = stringPrefs.firstOrNull { it.id == pickerId }
+    if (picker != null) {
+        XmbStringPrefPicker(pref = picker, onBack = { pickerId = null })
+        return
+    }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_system_autosave),
+            prefKey = stringResource(id = R.string.pref_key_autosave),
+            default = true,
+        )
+        stringPrefs.forEach { pref ->
+            key(pref.id) {
+                XmbStringPrefRow(pref = pref, onClick = { pickerId = pref.id })
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+    }
+}
+
+@Composable
+private fun XmbAdvancedPageContent(
+    page: XmbSettingsPage,
+    onOpenFullPage: () -> Unit,
+) {
+    val context = LocalContext.current
+    // Same values/labels/default the stock Advanced screen derives in
+    // AdvancedSettingsViewModel from CacheCleaner.
+    val cachePref =
+        remember {
+            val limits = CacheCleaner.getSupportedCacheLimits()
+            XmbStringPref(
+                id = "max_cache_size",
+                titleRes = R.string.xmb_advanced_max_cache_size,
+                prefKey = context.getString(R.string.pref_key_max_cache_size),
+                defaultValue = CacheCleaner.getDefaultCacheLimit().toString(),
+                values = limits.map { it.toString() },
+                labels = limits.map { Formatter.formatShortFileSize(context, it) },
+            )
+        }
+    var showCachePicker by remember { mutableStateOf(false) }
+    if (showCachePicker) {
+        XmbStringPrefPicker(pref = cachePref, onBack = { showCachePicker = false })
+        return
+    }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        // Same keys/defaults as SaveSyncSettingsScreen.
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_advanced_save_sync),
+            prefKey = stringResource(id = R.string.pref_key_save_sync_enable),
+            default = false,
+        )
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_advanced_save_sync_auto),
+            prefKey = stringResource(id = R.string.pref_key_save_sync_auto),
+            default = false,
+        )
+        XmbStringPrefRow(pref = cachePref, onClick = { showCachePicker = true })
+        Spacer(modifier = Modifier.height(16.dp))
+        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+    }
+}
+
+private data class XmbBiosData(
+    val knownDetected: List<Bios>,
+    val knownMissing: List<Bios>,
+    val systemFiles: List<File>,
+    val externalFiles: List<File>,
+)
+
+@Composable
+private fun XmbBiosPageContent(
+    page: XmbSettingsPage,
+    onOpenFullPage: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dataState =
+        produceState<XmbBiosData?>(initialValue = null) {
+            value =
+                withContext(Dispatchers.IO) {
+                    val appContext = context.applicationContext
+                    val directoriesManager = DirectoriesManager(appContext)
+                    // BiosManager does track PSX: its SUPPORTED_BIOS list
+                    // holds the known PS1 dumps, detected by file name in
+                    // the libretro system directory.
+                    val biosInfo = BiosManager(directoriesManager).getBiosInfoAsync()
+                    fun binFiles(dir: File): List<File> =
+                        dir.listFiles { file ->
+                            file.isFile && file.extension.equals("bin", ignoreCase = true)
+                        }?.sortedBy { it.name.lowercase() } ?: emptyList()
+                    XmbBiosData(
+                        knownDetected =
+                            biosInfo.detected.filter { it.systemID == SystemID.PSX },
+                        knownMissing =
+                            biosInfo.notDetected.filter { it.systemID == SystemID.PSX },
+                        systemFiles = binFiles(directoriesManager.getSystemDirectory()),
+                        externalFiles = binFiles(File(NostalgiaStorage.rootDir(), "BIOS")),
+                    )
+                }
+        }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        val data = dataState.value
+        if (data != null) {
+            XmbGroupHeader(R.string.xmb_bios_group_known)
+            Spacer(modifier = Modifier.height(4.dp))
+            data.knownDetected.forEach { bios ->
+                key(bios.libretroFileName) {
+                    XmbInfoRow(
+                        title = bios.libretroFileName,
+                        value = stringResource(id = R.string.xmb_bios_detected),
+                        subtitle = bios.description,
+                    )
+                }
+            }
+            data.knownMissing.forEach { bios ->
+                key("missing_" + bios.libretroFileName) {
+                    XmbInfoRow(
+                        title = bios.libretroFileName,
+                        value = stringResource(id = R.string.xmb_bios_missing),
+                        subtitle = bios.description,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            XmbGroupHeader(R.string.xmb_bios_group_system_files)
+            Spacer(modifier = Modifier.height(4.dp))
+            if (data.systemFiles.isEmpty()) {
+                Text(
+                    text = stringResource(id = R.string.xmb_bios_no_files),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = XmbDimmed,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                data.systemFiles.forEach { file ->
+                    key("system_" + file.name) {
+                        XmbInfoRow(
+                            title = file.name,
+                            value = Formatter.formatShortFileSize(context, file.length()),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            XmbGroupHeader(R.string.xmb_bios_group_external_files)
+            Spacer(modifier = Modifier.height(4.dp))
+            if (data.externalFiles.isEmpty()) {
+                Text(
+                    text = stringResource(id = R.string.xmb_bios_no_files),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = XmbDimmed,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                data.externalFiles.forEach { file ->
+                    key("external_" + file.name) {
+                        XmbInfoRow(
+                            title = file.name,
+                            value = Formatter.formatShortFileSize(context, file.length()),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(id = R.string.xmb_bios_guidance),
+                style = MaterialTheme.typography.bodyMedium,
+                color = XmbDimmed,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+    }
+}
+
+@Composable
+private fun XmbCorePageContent(
+    page: XmbSettingsPage,
+    prefs: SharedPreferences,
+    activeCoreConfig: SystemCoreConfig,
+    onCoreSelected: (SystemCoreConfig) -> Unit,
+    onOpenFullPage: () -> Unit,
+) {
+    val psxConfigs =
+        remember {
+            GameSystem.all().first { it.id == SystemID.PSX }.systemCoreConfigs
+        }
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        psxConfigs.forEach { config ->
+            val isActive = config.coreID == activeCoreConfig.coreID
+            val titleStyle =
+                if (isActive) {
+                    MaterialTheme.typography.titleMedium.copy(
+                        shadow =
+                            Shadow(color = Color.White, offset = Offset.Zero, blurRadius = 5f),
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium
+                }
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (!isActive) {
+                                // The exact write CoresSelection performs:
+                                // core name under the per-system key. (Its
+                                // extra scheduleCoreUpdate call is not
+                                // mirrored: CoreUpdateWork is meaningless
+                                // for bundled cores and was the Stage 4a
+                                // foreground-service crash source.)
+                                prefs.edit()
+                                    .putString(
+                                        CoresSelection.computeSystemPreferenceKey(
+                                            SystemID.PSX,
+                                        ),
+                                        config.coreID.coreName,
+                                    )
+                                    .apply()
+                                onCoreSelected(config)
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = config.coreID.coreDisplayName,
+                    style = titleStyle,
+                    color = if (isActive) XmbWhite else XmbDimmed,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isActive) {
+                    Text(
+                        text = stringResource(id = R.string.xmb_core_active),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = XmbSubtitle,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
     }
 }
 

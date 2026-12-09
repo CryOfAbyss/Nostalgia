@@ -57,9 +57,9 @@ class GameViewModelTouchControls(
     private val layoutSlot = MutableStateFlow(TouchControllerSettingsManager.LAYOUT_SLOT_1)
     private val currentSettings = MutableStateFlow<TouchControllerSettingsManager.Settings?>(null)
 
-    // Nostalgia (run 28): free-position pad editor state. The edit mode
-    // is driven from the Edit Controls dialog (Pindah / Atur ulang
-    // ukuran) and from the pad's own top bar (Selesai).
+    // Nostalgia (run 28): free-position pad editor state. Run 29: the
+    // edit mode is driven from the full-screen editor's sidebar
+    // (Pindah / Atur ulang ukuran / Selesai).
     private val padEditMode = MutableStateFlow(PsxPadEditMode.NONE)
     private val selectedEditControl = MutableStateFlow<String?>(null)
 

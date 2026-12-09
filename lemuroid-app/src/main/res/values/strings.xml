@@ -314,6 +314,8 @@
     <string name="xmb_controls_rumble">Game rumble</string>
     <string name="xmb_controls_device_rumble">Device vibrator</string>
     <string name="xmb_controls_tilt_sensitivity">Tilt sensitivity</string>
+    <string name="xmb_controls_physical_controllers">Physical Controllers</string>
+    <string name="xmb_controls_physical_hint">Touch controls are edited in-game via Edit Controls</string>
     <string name="xmb_system_autosave">Auto-save</string>
     <string name="xmb_system_screen_filter">Screen filter</string>
     <string name="xmb_system_viewport_alignment">Viewport alignment</string>

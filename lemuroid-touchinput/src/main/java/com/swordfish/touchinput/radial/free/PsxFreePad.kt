@@ -4,18 +4,13 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +34,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -95,6 +89,14 @@ enum class PsxPadEditMode {
  * result (neutral axes) is the same. Stock sticks also press
  * THUMBL/THUMBR on a double-tap; here L3/R3 are real buttons with
  * their own artwork instead, so the sticks do not double-tap-press.
+ *
+ * Run 29: the pad no longer draws its own editor bar. Editing happens
+ * in the full-screen PPSSPP-style editor (sidebar with Layout 1/2,
+ * Pindah / Atur ulang ukuran, Kustomisasi, grid prefs, Atur ulang,
+ * Selesai), which drives this composable through [editMode],
+ * [selectedControl] and the callbacks; resizes are written by the
+ * editor through [onPersistControlState] like any other settings
+ * write.
  */
 @Composable
 fun PsxFreePad(
@@ -106,7 +108,6 @@ fun PsxFreePad(
     onSelectControl: (String?) -> Unit,
     onInputEvents: (List<InputEvent>) -> Unit,
     onPersistControlState: (String, TouchControllerSettingsManager.ControlState) -> Unit,
-    onExitEditMode: () -> Unit,
     hapticFeedbackType: HapticFeedbackType,
     modifier: Modifier = Modifier,
 ) {
@@ -117,22 +118,26 @@ fun PsxFreePad(
 
     val controls = remember(dualShock) { PsxPadDefaults.controls(dualShock) }
 
-    // Local transform overrides: while a drag/resize is in flight (and
-    // until the persisted settings round-trip lands), these win over
-    // the stored values so the control follows the finger with no lag.
+    // Local transform overrides: while a drag is in flight (and until
+    // the persisted settings round-trip lands), these win over the
+    // stored values so the control follows the finger with no lag.
+    // Run 29: only the position is overridden — the scale always comes
+    // from the stored settings, so a resize written from outside the
+    // pad (the editor sidebar) applies immediately and can never be
+    // shadowed by a stale in-flight drag transform.
     val localTransforms = remember { mutableStateMapOf<String, PsxControlTransform>() }
 
     LaunchedEffect(settings) {
-        // Prune overrides that the settings have caught up with (same
-        // values), and drop overrides for controls whose stored
-        // transform was reset to defaults (nulls) underneath us.
+        // Prune overrides whose position the settings have caught up
+        // with, and drop overrides for controls whose stored transform
+        // was reset to defaults (nulls) underneath us.
         val iterator = localTransforms.entries.iterator()
         while (iterator.hasNext()) {
             val (key, local) = iterator.next()
             val state = settings.controlState(key)
-            if (state.x == null && state.y == null && state.scale == null) {
+            if (state.x == null || state.y == null) {
                 iterator.remove()
-            } else if (PsxPadDefaults.resolve(key, state) == local) {
+            } else if (state.x == local.cx && state.y == local.cy) {
                 iterator.remove()
             }
         }
@@ -141,8 +146,11 @@ fun PsxFreePad(
     fun storedTransform(key: String): PsxControlTransform =
         PsxPadDefaults.resolve(key, settings.controlState(key))
 
-    fun effectiveTransform(key: String): PsxControlTransform =
-        localTransforms[key] ?: storedTransform(key)
+    fun effectiveTransform(key: String): PsxControlTransform {
+        val stored = storedTransform(key)
+        val local = localTransforms[key] ?: return stored
+        return stored.copy(cx = local.cx, cy = local.cy)
+    }
 
     fun isVisible(key: String): Boolean = settings.controlState(key).visible
 
@@ -189,9 +197,11 @@ fun PsxFreePad(
     val currentOnPersist by rememberUpdatedState(onPersistControlState)
     val currentOnSelect by rememberUpdatedState(onSelectControl)
 
-    fun effectiveTransformLive(key: String): PsxControlTransform =
-        localTransforms[key]
-            ?: PsxPadDefaults.resolve(key, currentSettings.controlState(key))
+    fun effectiveTransformLive(key: String): PsxControlTransform {
+        val stored = PsxPadDefaults.resolve(key, currentSettings.controlState(key))
+        val local = localTransforms[key] ?: return stored
+        return stored.copy(cx = local.cx, cy = local.cy)
+    }
 
     fun hitControl(
         position: Offset,
@@ -306,34 +316,6 @@ fun PsxFreePad(
                     )
                 }
             }
-
-            if (editMode != PsxPadEditMode.NONE) {
-                PsxEditorBar(
-                    editMode = editMode,
-                    selectedControl = selectedControl,
-                    selectedScale = selectedControl?.let { effectiveTransform(it).scale },
-                    onAdjustScale = { key, delta ->
-                        val current = effectiveTransform(key)
-                        val newScale =
-                            (current.scale + delta)
-                                .coerceIn(PsxPadDefaults.MIN_SCALE, PsxPadDefaults.MAX_SCALE)
-                        if (newScale != current.scale) {
-                            val updated = current.copy(scale = newScale)
-                            localTransforms[key] = updated
-                            onPersistControlState(
-                                key,
-                                settings.controlState(key).copy(
-                                    x = updated.cx,
-                                    y = updated.cy,
-                                    scale = updated.scale,
-                                ),
-                            )
-                        }
-                    },
-                    onExitEditMode = onExitEditMode,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            }
         }
     }
 }
@@ -391,8 +373,18 @@ private fun PsxFreeCross(
     direction: Offset,
 ) {
     val masterOpacity = settings.controlState(PsxControlKeys.DPAD).opacity
-    val dialDp = sizeDp * 0.44f
-    val edge = sizeDp * 0.02f
+    // Nostalgia (run 29): compact plus. The direction artwork's visible
+    // circle is only ~69% of its PNG, so run 28's edge-placed dials
+    // (0.44x the box, centers 0.26x from the middle) read on device as
+    // four loose buttons around an empty center. The dials are now
+    // half the cross each, with their centers 0.22x from the middle:
+    // the visible circles touch and the four arrows form one plus, the
+    // run-21 / PPSSPP form. The box (and with it the touch/anchor
+    // geometry) keeps the run-21 cross diameter.
+    val dialDp = sizeDp * 0.50f
+    val near = sizeDp * 0.03f
+    val far = sizeDp - near - dialDp
+    val mid = (sizeDp - dialDp) / 2f
 
     @Composable
     fun dial(
@@ -426,29 +418,29 @@ private fun PsxFreeCross(
             PsxControlKeys.DPAD_UP,
             R.drawable.nostalgia_psx_dpad_up,
             pressed = direction.y > 0.5f,
-            xDp = (sizeDp - dialDp) / 2f,
-            yDp = edge,
+            xDp = mid,
+            yDp = near,
         )
         dial(
             PsxControlKeys.DPAD_DOWN,
             R.drawable.nostalgia_psx_dpad_down,
             pressed = direction.y < -0.5f,
-            xDp = (sizeDp - dialDp) / 2f,
-            yDp = sizeDp - dialDp - edge,
+            xDp = mid,
+            yDp = far,
         )
         dial(
             PsxControlKeys.DPAD_LEFT,
             R.drawable.nostalgia_psx_dpad_left,
             pressed = direction.x < -0.5f,
-            xDp = edge,
-            yDp = (sizeDp - dialDp) / 2f,
+            xDp = near,
+            yDp = mid,
         )
         dial(
             PsxControlKeys.DPAD_RIGHT,
             R.drawable.nostalgia_psx_dpad_right,
             pressed = direction.x > 0.5f,
-            xDp = sizeDp - dialDp - edge,
-            yDp = (sizeDp - dialDp) / 2f,
+            xDp = far,
+            yDp = mid,
         )
     }
 }
@@ -538,63 +530,6 @@ private fun PsxEditorGrid(editorPrefs: TouchControllerSettingsManager.EditorPref
             Offset(size.width, size.height / 2f),
             strokeWidth = 2f,
         )
-    }
-}
-
-@Composable
-private fun PsxEditorBar(
-    editMode: PsxPadEditMode,
-    selectedControl: String?,
-    selectedScale: Float?,
-    onAdjustScale: (String, Float) -> Unit,
-    onExitEditMode: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier =
-            modifier
-                .padding(top = 10.dp)
-                .background(Color(0xCC0C1B33), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text =
-                stringResource(
-                    if (editMode == PsxPadEditMode.MOVE) {
-                        R.string.touch_editor_move
-                    } else {
-                        R.string.touch_editor_resize
-                    },
-                ),
-            color = Color.White,
-        )
-        if (editMode == PsxPadEditMode.RESIZE) {
-            if (selectedControl != null && selectedScale != null) {
-                TextButton(onClick = { onAdjustScale(selectedControl, -0.05f) }) {
-                    Text(text = "−", color = Color.White)
-                }
-                Text(
-                    text = "${(selectedScale * 100).roundToInt()}%",
-                    color = Color.White,
-                )
-                TextButton(onClick = { onAdjustScale(selectedControl, 0.05f) }) {
-                    Text(text = "+", color = Color.White)
-                }
-            } else {
-                Text(
-                    text = stringResource(R.string.touch_editor_select_hint),
-                    color = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-            }
-        }
-        TextButton(onClick = onExitEditMode) {
-            Text(
-                text = stringResource(R.string.touch_editor_done),
-                color = Color(0xFF8FB4E3),
-            )
-        }
     }
 }
 

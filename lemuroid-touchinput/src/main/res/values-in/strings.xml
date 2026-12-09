@@ -35,4 +35,5 @@
     <string name="touch_editor_grid_size">Kisi-kisi</string>
     <string name="touch_editor_done">Selesai</string>
     <string name="touch_editor_select_hint">Ketuk sebuah kontrol</string>
+    <string name="touch_editor_reset">Atur ulang</string>
 </resources>

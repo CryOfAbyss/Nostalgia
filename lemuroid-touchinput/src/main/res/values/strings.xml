@@ -36,4 +36,6 @@
     <string name="touch_editor_grid_size">Grid size</string>
     <string name="touch_editor_done">Done</string>
     <string name="touch_editor_select_hint">Tap a control</string>
+    <!-- Nostalgia (run 29): full-screen editor sidebar -->
+    <string name="touch_editor_reset">Reset</string>
 </resources>

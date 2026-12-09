@@ -270,6 +270,11 @@ private fun XmbPageRow(
 private fun XmbOpenPageRow(
     page: XmbSettingsPage,
     onOpen: () -> Unit,
+    // Nostalgia (run 29): a page may override the row's title/hint when
+    // the destination is narrower than the page itself (the Kontrol
+    // page's row leads to the physical-gamepad settings only).
+    titleRes: Int = page.labelRes,
+    hintRes: Int = R.string.xmb_open_page_hint,
 ) {
     Row(
         modifier =
@@ -281,21 +286,21 @@ private fun XmbOpenPageRow(
     ) {
         Icon(
             imageVector = page.icon,
-            contentDescription = stringResource(id = page.labelRes),
+            contentDescription = stringResource(id = titleRes),
             tint = XmbWhite.copy(alpha = 0.85f),
             modifier = Modifier.size(24.dp),
         )
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(id = page.labelRes),
+                text = stringResource(id = titleRes),
                 style = MaterialTheme.typography.titleMedium,
                 color = XmbWhite.copy(alpha = 0.92f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(id = R.string.xmb_open_page_hint),
+                text = stringResource(id = hintRes),
                 style = MaterialTheme.typography.labelMedium,
                 color = XmbDimmed,
                 maxLines = 1,
@@ -1129,7 +1134,16 @@ private fun XmbControlsPageContent(
         Spacer(modifier = Modifier.height(14.dp))
         XmbTiltSensitivityRow(onClick = { showTiltPicker = true })
         Spacer(modifier = Modifier.height(16.dp))
-        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+        // Nostalgia (run 29): this row opens the physical-gamepad
+        // settings only — label it as such, and point touch-control
+        // editing at the in-game Edit Controls, so the row no longer
+        // reads as the place to edit the touch pad.
+        XmbOpenPageRow(
+            page = page,
+            onOpen = onOpenFullPage,
+            titleRes = R.string.xmb_controls_physical_controllers,
+            hintRes = R.string.xmb_controls_physical_hint,
+        )
     }
 }
 

@@ -69,6 +69,8 @@
     <string name="xmb_controls_rumble">Getar Game</string>
     <string name="xmb_controls_device_rumble">Vibrator HP</string>
     <string name="xmb_controls_tilt_sensitivity">Sensitivitas Kemiringan</string>
+    <string name="xmb_controls_physical_controllers">Kontroler Fisik</string>
+    <string name="xmb_controls_physical_hint">Kontrol sentuh diatur di dalam game lewat Edit Controls</string>
     <string name="xmb_system_autosave">Simpan Otomatis</string>
     <string name="xmb_system_screen_filter">Filter Layar</string>
     <string name="xmb_system_viewport_alignment">Posisi Layar</string>

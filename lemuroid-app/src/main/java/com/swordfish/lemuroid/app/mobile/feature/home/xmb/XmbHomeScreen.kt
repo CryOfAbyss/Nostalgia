@@ -143,6 +143,11 @@ fun XmbHomeScreen(
     val biosCheckScope = rememberCoroutineScope()
     var biosWarningGame by remember { mutableStateOf<Game?>(null) }
 
+    // Run 31: the PSX touch editor, opened from Pengaturan → Kontrol.
+    // It is hosted here, at the root of the XMB, so it covers the whole
+    // screen; closing it returns to the Kontrol page underneath.
+    var touchEditorOpen by remember { mutableStateOf(false) }
+
     val handleGameClick: (Game) -> Unit = { game ->
         val activeCore = resolveActivePsxCoreConfig(prefs)
         if (game.systemId != SystemID.PSX.dbname || activeCore.coreID != CoreID.SWANSTATION) {
@@ -202,6 +207,7 @@ fun XmbHomeScreen(
                     onGameClick = handleGameClick,
                     onGameLongClick = onGameLongClick,
                     onNavigateToRoute = onNavigateToRoute,
+                    onOpenTouchEditor = { touchEditorOpen = true },
                     onHelpPressed = onHelpPressed,
                     onBrowseFolder = { viewModel.changeLocalStorageFolder(context) },
                     onRescan = {
@@ -237,6 +243,10 @@ fun XmbHomeScreen(
                         indication = null,
                     ) { activity?.finish() },
         )
+
+        if (touchEditorOpen) {
+            XmbTouchEditorHost(onExit = { touchEditorOpen = false })
+        }
     }
 
     biosWarningGame?.let { game ->
@@ -386,6 +396,7 @@ private fun XmbCategoryContent(
     onGameClick: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
     onNavigateToRoute: (MainRoute) -> Unit,
+    onOpenTouchEditor: () -> Unit,
     onHelpPressed: () -> Unit,
     onBrowseFolder: () -> Unit,
     onRescan: () -> Unit,
@@ -431,6 +442,7 @@ private fun XmbCategoryContent(
         XmbCategory.SETTINGS ->
             XmbSettingsContent(
                 onNavigateToRoute = onNavigateToRoute,
+                onOpenTouchEditor = onOpenTouchEditor,
                 resumeTick = resumeTick,
             )
         XmbCategory.ABOUT -> XmbAboutContent()

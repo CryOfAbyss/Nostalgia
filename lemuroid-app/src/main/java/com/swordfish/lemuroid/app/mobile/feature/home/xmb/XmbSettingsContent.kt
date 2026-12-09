@@ -119,6 +119,7 @@ private enum class XmbSettingsPage(
 @Composable
 fun XmbSettingsContent(
     onNavigateToRoute: (MainRoute) -> Unit,
+    onOpenTouchEditor: () -> Unit,
     resumeTick: Int,
 ) {
     val context = LocalContext.current
@@ -194,9 +195,13 @@ fun XmbSettingsContent(
                     XmbSettingsPage.SOUND ->
                         XmbSoundPageContent(page) { onNavigateToRoute(MainRoute.SETTINGS) }
                     XmbSettingsPage.CONTROLS ->
-                        XmbControlsPageContent(page) {
-                            onNavigateToRoute(MainRoute.SETTINGS_INPUT_DEVICES)
-                        }
+                        XmbControlsPageContent(
+                            page = page,
+                            onOpenTouchEditor = onOpenTouchEditor,
+                            onOpenFullPage = {
+                                onNavigateToRoute(MainRoute.SETTINGS_INPUT_DEVICES)
+                            },
+                        )
                     XmbSettingsPage.SYSTEM ->
                         XmbSystemPageContent(page) { onNavigateToRoute(MainRoute.SYSTEMS) }
                     XmbSettingsPage.ADVANCED ->
@@ -1079,6 +1084,7 @@ private fun XmbSoundPageContent(
 @Composable
 private fun XmbControlsPageContent(
     page: XmbSettingsPage,
+    onOpenTouchEditor: () -> Unit,
     onOpenFullPage: () -> Unit,
 ) {
     val hapticPref =
@@ -1133,6 +1139,17 @@ private fun XmbControlsPageContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         XmbTiltSensitivityRow(onClick = { showTiltPicker = true })
+        Spacer(modifier = Modifier.height(16.dp))
+        // Nostalgia (run 31): the PSX touch editor also lives here, not
+        // only in-game (the PPSSPP arrangement). It opens full-screen
+        // over the XMB and writes the same persisted pad settings as
+        // the in-game editor.
+        XmbOpenPageRow(
+            page = page,
+            onOpen = onOpenTouchEditor,
+            titleRes = R.string.xmb_controls_edit_touch,
+            hintRes = R.string.xmb_controls_edit_touch_hint,
+        )
         Spacer(modifier = Modifier.height(16.dp))
         // Nostalgia (run 29): this row opens the physical-gamepad
         // settings only — label it as such, and point touch-control

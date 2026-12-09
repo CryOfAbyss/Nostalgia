@@ -68,6 +68,11 @@ import kotlin.math.roundToInt
  * drawn on the editor grid with its center guides. The pad engine is
  * run 28's [PsxFreePad]; this composable is only the shell around it,
  * themed with the game menu's fixed navy scheme (no stock green).
+ *
+ * Run 31: the same shell is also hosted on the XMB Kontrol page (no
+ * game running). That host passes [showPadSelector] so the sidebar
+ * gains a Digital / DualShock selector above the Layout panels; the
+ * in-game host leaves it off and its sidebar is unchanged.
  */
 @Composable
 fun PsxTouchEditorOverlay(
@@ -85,6 +90,8 @@ fun PsxTouchEditorOverlay(
     onResetCurrentSlot: () -> Unit,
     onExit: () -> Unit,
     hapticFeedbackType: HapticFeedbackType,
+    showPadSelector: Boolean = false,
+    onSelectPad: (Boolean) -> Unit = {},
 ) {
     var customizeOpen by remember { mutableStateOf(false) }
     var gridExpanded by remember { mutableStateOf(false) }
@@ -106,6 +113,20 @@ fun PsxTouchEditorOverlay(
                             .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (showPadSelector) {
+                        // "Digital" / "DualShock" are the pads' product
+                        // names, identical in both UI languages.
+                        EditorPanel(
+                            text = "Digital",
+                            selected = !dualShock,
+                            onClick = { onSelectPad(false) },
+                        )
+                        EditorPanel(
+                            text = "DualShock",
+                            selected = dualShock,
+                            onClick = { onSelectPad(true) },
+                        )
+                    }
                     EditorPanel(
                         text = stringResource(R.string.touch_customize_layout_1),
                         selected = layoutSlot == TouchControllerSettingsManager.LAYOUT_SLOT_1,

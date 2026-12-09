@@ -37,9 +37,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideogameAsset
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,11 +69,20 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LemuroidSmallGameImag
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.utils.android.ComposableLifecycle
 import com.swordfish.lemuroid.app.utils.games.GameUtils
+import com.swordfish.lemuroid.lib.bios.BiosManager
+import com.swordfish.lemuroid.lib.core.CoresSelection
+import com.swordfish.lemuroid.lib.library.CoreID
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val GAME_FOLDER_PATH = "/storage/emulated/0/NOSTALGIA-Emulator/Game"
 private val XmbWhite = Color.White
@@ -122,6 +134,38 @@ fun XmbHomeScreen(
     val state by viewModel.getViewStates().collectAsState(HomeViewModel.UIState())
     var selectedCategory by remember { mutableStateOf(XmbCategory.RECENT) }
 
+    // Run 21: BIOS warning. SwanStation cannot boot games without a real
+    // PS1 BIOS and otherwise fails silently (black screen), so a game tap
+    // is intercepted when the active PSX core is SwanStation and no known
+    // PSX BIOS is detected in the libretro system directory.
+    val prefs = remember { SharedPreferencesHelper.getSharedPreferences(context) }
+    val biosCheckScope = rememberCoroutineScope()
+    var biosWarningGame by remember { mutableStateOf<Game?>(null) }
+
+    val handleGameClick: (Game) -> Unit = { game ->
+        val activeCore = resolveActivePsxCoreConfig(prefs)
+        if (game.systemId != SystemID.PSX.dbname || activeCore.coreID != CoreID.SWANSTATION) {
+            onGameClick(game)
+        } else {
+            biosCheckScope.launch {
+                val biosDetected =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            BiosManager(DirectoriesManager(context.applicationContext))
+                                .getBiosInfoAsync()
+                                .detected
+                                .any { it.systemID == SystemID.PSX }
+                        }.getOrDefault(false)
+                    }
+                if (biosDetected) {
+                    onGameClick(game)
+                } else {
+                    biosWarningGame = game
+                }
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         WavesBackground(modifier = Modifier.fillMaxSize())
 
@@ -150,7 +194,7 @@ fun XmbHomeScreen(
                     category = category,
                     state = state,
                     resumeTick = resumeTick,
-                    onGameClick = onGameClick,
+                    onGameClick = handleGameClick,
                     onGameLongClick = onGameLongClick,
                     onNavigateToRoute = onNavigateToRoute,
                     onHelpPressed = onHelpPressed,
@@ -187,6 +231,47 @@ fun XmbHomeScreen(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { activity?.finish() },
+        )
+    }
+
+    biosWarningGame?.let { game ->
+        AlertDialog(
+            onDismissRequest = { biosWarningGame = null },
+            title = { Text(text = stringResource(id = R.string.xmb_bios_warning_title)) },
+            text = { Text(text = stringResource(id = R.string.xmb_bios_warning_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        // The exact write the XMB Core page performs:
+                        // core name under the per-system preference key.
+                        prefs.edit()
+                            .putString(
+                                CoresSelection.computeSystemPreferenceKey(SystemID.PSX),
+                                CoreID.PCSX_REARMED.coreName,
+                            )
+                            .apply()
+                        biosWarningGame = null
+                        onGameClick(game)
+                    },
+                ) {
+                    Text(text = stringResource(id = R.string.xmb_bios_warning_use_pcsx))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            biosWarningGame = null
+                            onGameClick(game)
+                        },
+                    ) {
+                        Text(text = stringResource(id = R.string.xmb_bios_warning_launch_anyway))
+                    }
+                    TextButton(onClick = { biosWarningGame = null }) {
+                        Text(text = stringResource(id = R.string.xmb_bios_warning_cancel))
+                    }
+                }
+            },
         )
     }
 }

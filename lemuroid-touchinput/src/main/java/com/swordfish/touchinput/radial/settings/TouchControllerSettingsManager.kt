@@ -23,13 +23,28 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         LANDSCAPE,
     }
 
+    /**
+     * Nostalgia (run 21): per-control customization for the PSX pads.
+     * Stored inside [Settings] so it is automatically persisted per
+     * layout slot (see the slot-aware functions below). Keys are the
+     * constants in [PsxControlKeys].
+     */
+    @Serializable
+    data class ControlState(
+        val visible: Boolean = true,
+        val opacity: Float = 1.0f,
+    )
+
     @Serializable
     data class Settings(
         val scale: Float = DEFAULT_SCALE,
         val rotation: Float = DEFAULT_ROTATION,
         val marginX: Float = DEFAULT_MARGIN_X,
         val marginY: Float = DEFAULT_MARGIN_Y,
-    )
+        val controlStates: Map<String, ControlState> = emptyMap(),
+    ) {
+        fun controlState(key: String): ControlState = controlStates[key] ?: ControlState()
+    }
 
     private fun computeInsetsPaddings(
         density: Density,
@@ -52,6 +67,23 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         orientation: Orientation,
         density: Density,
         insets: WindowInsets,
+    ): Flow<Settings> = observeSettings(touchControllerID, orientation, LAYOUT_SLOT_1, density, insets)
+
+    /**
+     * Nostalgia (run 21): slot-aware variant backing the PSX Dual Layout.
+     * Slot [LAYOUT_SLOT_1] is the legacy single profile (its preference
+     * key is unchanged, so existing customizations become Layout 1).
+     * Slot [LAYOUT_SLOT_2] uses its own key; while nothing is stored for
+     * it, its effective value is a copy of Layout 1, which is exactly the
+     * "Layout 2 starts as a copy of Layout 1" rule. Non-PSX controllers
+     * ignore the slot entirely and always use the legacy key.
+     */
+    fun observeSettings(
+        touchControllerID: TouchControllerID,
+        orientation: Orientation,
+        slot: Int,
+        density: Density,
+        insets: WindowInsets,
     ): Flow<Settings> {
         val paddings = computeInsetsPaddings(density, insets)
         val horizontalPadding =
@@ -67,31 +99,70 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
                 marginX = horizontalPadding.value / MAX_MARGINS,
                 marginY = verticalPadding.value / MAX_MARGINS,
             )
-        val settingsKey = getPreferenceString(touchControllerID, orientation)
+        val settingsKey = getPreferenceString(touchControllerID, orientation, slot)
         val cachedStateFlow =
             cachedSettings.getOrPut(settingsKey) {
-                val currentSettings =
+                val storedString =
                     sharedPreferences.getString(settingsKey, null)
-                        ?.let { Json.decodeFromString(Settings.serializer(), it) }
+                        ?: if (slot == LAYOUT_SLOT_2 && isDualLayoutController(touchControllerID)) {
+                            // First use of Layout 2: initialize as a copy of Layout 1.
+                            sharedPreferences.getString(
+                                getPreferenceString(touchControllerID, orientation, LAYOUT_SLOT_1),
+                                null,
+                            )
+                        } else {
+                            null
+                        }
+                val currentSettings =
+                    storedString?.let { Json.decodeFromString(Settings.serializer(), it) }
 
                 MutableStateFlow(currentSettings)
             }
-        return cachedStateFlow.map { it ?: defaultSettings }
+        return cachedStateFlow.map { raw ->
+            val settings = raw ?: defaultSettings
+            if (isDualLayoutController(touchControllerID)) {
+                // The UI (layout switch) button is shared by both layouts:
+                // its state lives in a dedicated preference and is overlaid
+                // onto whichever slot is being observed.
+                settings.copy(
+                    controlStates = settings.controlStates + (PsxControlKeys.UI to readSharedUiButtonState()),
+                )
+            } else {
+                settings
+            }
+        }
     }
 
     suspend fun storeSettings(
         touchControllerID: TouchControllerID,
         orientation: Orientation,
         settings: Settings,
+    ) = storeSettings(touchControllerID, orientation, LAYOUT_SLOT_1, settings)
+
+    suspend fun storeSettings(
+        touchControllerID: TouchControllerID,
+        orientation: Orientation,
+        slot: Int,
+        settings: Settings,
     ) {
-        Timber.d("Updating touch settings for $touchControllerID at $orientation to $settings")
-        updateCachedSettings(touchControllerID, orientation, settings)
+        Timber.d("Updating touch settings for $touchControllerID at $orientation slot $slot to $settings")
+        updateCachedSettings(touchControllerID, orientation, slot, settings)
         withContext(Dispatchers.IO) {
             sharedPreferences.edit {
                 putString(
-                    getPreferenceString(touchControllerID, orientation),
+                    getPreferenceString(touchControllerID, orientation, slot),
                     Json.encodeToString(Settings.serializer(), settings),
                 )
+                if (isDualLayoutController(touchControllerID)) {
+                    // Keep the shared UI-button state in sync (see observeSettings).
+                    putString(
+                        UI_BUTTON_STATE_KEY,
+                        Json.encodeToString(
+                            ControlState.serializer(),
+                            settings.controlState(PsxControlKeys.UI),
+                        ),
+                    )
+                }
             }
         }
     }
@@ -99,9 +170,10 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
     private fun updateCachedSettings(
         touchControllerID: TouchControllerID,
         orientation: Orientation,
+        slot: Int,
         settings: Settings?,
     ) {
-        val cacheKey = getPreferenceString(touchControllerID, orientation)
+        val cacheKey = getPreferenceString(touchControllerID, orientation, slot)
         val cacheFlow = cachedSettings.getOrPut(cacheKey) { MutableStateFlow(settings) }
         cacheFlow.value = settings
     }
@@ -109,14 +181,25 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
     suspend fun resetSettings(
         touchControllerID: TouchControllerID,
         orientation: Orientation,
+    ) = resetSettings(touchControllerID, orientation, LAYOUT_SLOT_1)
+
+    suspend fun resetSettings(
+        touchControllerID: TouchControllerID,
+        orientation: Orientation,
+        slot: Int,
     ) {
-        updateCachedSettings(touchControllerID, orientation, null)
+        updateCachedSettings(touchControllerID, orientation, slot, null)
         withContext(Dispatchers.IO) {
             sharedPreferences.edit {
-                remove(getPreferenceString(touchControllerID, orientation))
+                remove(getPreferenceString(touchControllerID, orientation, slot))
             }
         }
     }
+
+    private fun readSharedUiButtonState(): ControlState =
+        sharedPreferences.getString(UI_BUTTON_STATE_KEY, null)
+            ?.let { runCatching { Json.decodeFromString(ControlState.serializer(), it) }.getOrNull() }
+            ?: ControlState()
 
     companion object {
         const val DEFAULT_SCALE = 0.5f
@@ -129,12 +212,32 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         const val MAX_SCALE = 1.5f
 
         const val MAX_MARGINS = 96f
+
+        // Nostalgia (run 21): Dual Layout slots for the PSX pads.
+        const val LAYOUT_SLOT_1 = 0
+        const val LAYOUT_SLOT_2 = 1
+
+        private const val UI_BUTTON_STATE_KEY = "touch_controller_ui_button_state"
+
+        fun isDualLayoutController(controllerID: TouchControllerID): Boolean =
+            controllerID == TouchControllerID.PSX || controllerID == TouchControllerID.PSX_DUALSHOCK
     }
 
     private fun getPreferenceString(
         controllerID: TouchControllerID,
         orientation: Orientation,
+    ): String = getPreferenceString(controllerID, orientation, LAYOUT_SLOT_1)
+
+    private fun getPreferenceString(
+        controllerID: TouchControllerID,
+        orientation: Orientation,
+        slot: Int,
     ): String {
-        return "touch_controller_settings_${controllerID}_${orientation.ordinal}"
+        val base = "touch_controller_settings_${controllerID}_${orientation.ordinal}"
+        return if (slot == LAYOUT_SLOT_2 && isDualLayoutController(controllerID)) {
+            "${base}_layout2"
+        } else {
+            base
+        }
     }
 }

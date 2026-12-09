@@ -41,6 +41,7 @@ import gg.padkit.inputstate.InputState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -215,6 +216,15 @@ class BaseGameScreenViewModel(
 
     fun resetTouchControls() {
         touchControls.resetTouchControls()
+    }
+
+    // Nostalgia (run 21): Dual Layout delegates for the Edit Controls dialog.
+    fun getLayoutSlot(): StateFlow<Int> {
+        return touchControls.getLayoutSlot()
+    }
+
+    fun setLayoutSlot(slot: Int) {
+        touchControls.setLayoutSlot(slot)
     }
 
     fun onScreenOrientationChanged(orientation: TouchControllerSettingsManager.Orientation) {

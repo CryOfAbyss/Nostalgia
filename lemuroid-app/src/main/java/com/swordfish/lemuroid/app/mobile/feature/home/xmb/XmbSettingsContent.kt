@@ -539,7 +539,7 @@ private val XMB_GRAPHICS_ORDER =
  * hardware (the Stage 4a rule). Read-only: the launch path keeps using
  * CoresSelection itself, this only decides what the page displays.
  */
-private fun resolveActivePsxCoreConfig(prefs: SharedPreferences): SystemCoreConfig {
+internal fun resolveActivePsxCoreConfig(prefs: SharedPreferences): SystemCoreConfig {
     val psxSystem = GameSystem.all().first { it.id == SystemID.PSX }
     val storedName =
         runCatching {

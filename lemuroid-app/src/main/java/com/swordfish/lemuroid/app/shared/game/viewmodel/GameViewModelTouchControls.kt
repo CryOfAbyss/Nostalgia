@@ -16,6 +16,7 @@ import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_LE
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_RIGHT
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_DPAD
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
+import com.swordfish.touchinput.radial.settings.PsxControlKeys
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
@@ -26,11 +27,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -49,6 +52,11 @@ class GameViewModelTouchControls(
     private val menuPressed = MutableStateFlow(false)
     private val showEditControls = MutableStateFlow(false)
     private val hapticFeedbackMode = MutableStateFlow(HapticFeedbackMode.NONE)
+
+    // Nostalgia (run 21): Dual Layout state. A session always starts on
+    // Layout 1; the pad's UI button toggles the slot in-game.
+    private val layoutSlot = MutableStateFlow(TouchControllerSettingsManager.LAYOUT_SLOT_1)
+    private val currentSettings = MutableStateFlow<TouchControllerSettingsManager.Settings?>(null)
 
     private var loadingMenuJob: Job? = null
 
@@ -72,9 +80,35 @@ class GameViewModelTouchControls(
         return combine(
             touchControlId,
             screenOrientation,
-        ) { touchControlId, orientation -> touchControlId to orientation }
-            .flatMapLatest { (touchControlId, orientation) ->
-                touchControllerSettingsManager.observeSettings(touchControlId, orientation, density, insets)
+            layoutSlot,
+        ) { touchControlId, orientation, slot -> Triple(touchControlId, orientation, slot) }
+            .flatMapLatest { (touchControlId, orientation, slot) ->
+                touchControllerSettingsManager.observeSettings(
+                    touchControlId,
+                    orientation,
+                    slot,
+                    density,
+                    insets,
+                )
+            }
+            .onEach { currentSettings.value = it }
+    }
+
+    // Nostalgia (run 21): Dual Layout accessors used by the pad's UI
+    // button (via handleVirtualInputEvent) and by the Edit Controls
+    // dialog's Layout 1 / Layout 2 selector.
+    fun getLayoutSlot(): StateFlow<Int> = layoutSlot
+
+    fun setLayoutSlot(slot: Int) {
+        layoutSlot.value = slot
+    }
+
+    private fun toggleLayoutSlot() {
+        layoutSlot.value =
+            if (layoutSlot.value == TouchControllerSettingsManager.LAYOUT_SLOT_1) {
+                TouchControllerSettingsManager.LAYOUT_SLOT_2
+            } else {
+                TouchControllerSettingsManager.LAYOUT_SLOT_1
             }
     }
 
@@ -87,6 +121,7 @@ class GameViewModelTouchControls(
             touchControllerSettingsManager.storeSettings(
                 touchControlId.value,
                 screenOrientation.value,
+                layoutSlot.value,
                 touchControllerSettings,
             )
         }
@@ -97,6 +132,7 @@ class GameViewModelTouchControls(
             touchControllerSettingsManager.resetSettings(
                 touchControlId.value,
                 screenOrientation.value,
+                layoutSlot.value,
             )
         }
     }
@@ -118,6 +154,17 @@ class GameViewModelTouchControls(
     }
 
     fun handleVirtualInputEvent(events: List<InputEvent>) {
+        // Nostalgia (run 21): the PSX pads' UI button toggles the Dual
+        // Layout slot. It is consumed here and never forwarded to the
+        // core (handleVirtualInputButton drops it as well).
+        val layoutEvent =
+            events.firstOrNull {
+                it is InputEvent.Button && it.id == ComposeTouchLayouts.KEYCODE_LAYOUT_SWITCH
+            } as? InputEvent.Button
+        if (layoutEvent?.pressed == true) {
+            toggleLayoutSlot()
+        }
+
         val menuEvent = events.firstOrNull { it is InputEvent.Button && it.id == KeyEvent.KEYCODE_BUTTON_MODE }
         if (menuEvent != null) {
             onMenuPressed((menuEvent as InputEvent.Button).pressed)
@@ -169,8 +216,29 @@ class GameViewModelTouchControls(
     }
 
     private fun handleVirtualInputButton(event: InputEvent.Button) {
+        // Nostalgia (run 21): the UI (layout switch) button sends no game input.
+        if (event.id == ComposeTouchLayouts.KEYCODE_LAYOUT_SWITCH) return
+        // Nostalgia (run 21): hidden PSX face buttons send no input either;
+        // their (invisible) touch slots stay so the pad does not reflow.
+        if (isHiddenPsxFaceButton(event.id)) return
         val action = if (event.pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
         retroGameView.retroGameView?.sendKeyEvent(action, event.id)
+    }
+
+    private fun isPsxController(): Boolean =
+        TouchControllerSettingsManager.isDualLayoutController(touchControlId.value)
+
+    private fun isHiddenPsxFaceButton(keyCode: Int): Boolean {
+        if (!isPsxController()) return false
+        val controlKey =
+            when (keyCode) {
+                KeyEvent.KEYCODE_BUTTON_A -> PsxControlKeys.CIRCLE
+                KeyEvent.KEYCODE_BUTTON_B -> PsxControlKeys.CROSS
+                KeyEvent.KEYCODE_BUTTON_Y -> PsxControlKeys.SQUARE
+                KeyEvent.KEYCODE_BUTTON_X -> PsxControlKeys.TRIANGLE
+                else -> return false
+            }
+        return currentSettings.value?.controlStates?.get(controlKey)?.visible == false
     }
 
     private fun handleVirtualInputDirection(
@@ -178,41 +246,61 @@ class GameViewModelTouchControls(
         xAxis: Float,
         yAxis: Float,
     ) {
+        var finalX = xAxis
+        var finalY = yAxis
+        // Nostalgia (run 21): mask hidden PSX D-Pad directions. PadKit's
+        // cross is a single control with no per-direction switch, so the
+        // per-direction visibility toggles are enforced here: a hidden
+        // direction's component is zeroed before reaching the core.
+        // In this handler yAxis > 0 means UP (callers negate the raw y).
+        if (id == ComposeTouchLayouts.MOTION_SOURCE_DPAD && isPsxController()) {
+            val states = currentSettings.value?.controlStates.orEmpty()
+            fun isVisible(key: String) = states[key]?.visible != false
+            if (!isVisible(PsxControlKeys.DPAD)) {
+                finalX = 0f
+                finalY = 0f
+            } else {
+                if (!isVisible(PsxControlKeys.DPAD_LEFT) && finalX < 0f) finalX = 0f
+                if (!isVisible(PsxControlKeys.DPAD_RIGHT) && finalX > 0f) finalX = 0f
+                if (!isVisible(PsxControlKeys.DPAD_UP) && finalY > 0f) finalY = 0f
+                if (!isVisible(PsxControlKeys.DPAD_DOWN) && finalY < 0f) finalY = 0f
+            }
+        }
         when (id) {
             ComposeTouchLayouts.MOTION_SOURCE_DPAD -> {
-                retroGameView.retroGameView?.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, xAxis, yAxis)
+                retroGameView.retroGameView?.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, finalX, finalY)
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK -> {
                 retroGameView.retroGameView?.sendMotionEvent(
                     MOTION_SOURCE_ANALOG_LEFT,
-                    xAxis,
-                    yAxis,
+                    finalX,
+                    finalY,
                 )
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK -> {
                 retroGameView.retroGameView?.sendMotionEvent(
                     MOTION_SOURCE_ANALOG_RIGHT,
-                    xAxis,
-                    yAxis,
+                    finalX,
+                    finalY,
                 )
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_DPAD_AND_LEFT_STICK -> {
                 retroGameView.retroGameView?.sendMotionEvent(
                     MOTION_SOURCE_ANALOG_LEFT,
-                    xAxis,
-                    yAxis,
+                    finalX,
+                    finalY,
                 )
-                retroGameView.retroGameView?.sendMotionEvent(MOTION_SOURCE_DPAD, xAxis, yAxis)
+                retroGameView.retroGameView?.sendMotionEvent(MOTION_SOURCE_DPAD, finalX, finalY)
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_RIGHT_DPAD -> {
                 retroGameView.retroGameView?.sendMotionEvent(
                     MOTION_SOURCE_ANALOG_RIGHT,
-                    xAxis,
-                    yAxis,
+                    finalX,
+                    finalY,
                 )
             }
         }

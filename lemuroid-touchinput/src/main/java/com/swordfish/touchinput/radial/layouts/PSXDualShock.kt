@@ -1,30 +1,30 @@
 package com.swordfish.touchinput.radial.layouts
 
-import android.view.KeyEvent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
-import com.swordfish.touchinput.controller.R
-import com.swordfish.touchinput.radial.controls.LemuroidControlCross
-import com.swordfish.touchinput.radial.controls.LemuroidControlFaceButtons
-import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
+import com.swordfish.touchinput.radial.layouts.shared.PsxControlCross
+import com.swordfish.touchinput.radial.layouts.shared.PsxControlFaceButtons
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonL1
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonL2
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonR1
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonR2
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonSelect
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonSettings
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonStart
+import com.swordfish.touchinput.radial.layouts.shared.PsxSecondaryButtonUi
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryAnalogLeft
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryAnalogRight
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonL1
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonL2
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonMenu
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonMenuPlaceholder
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonR1
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonR2
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonSelect
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonStart
+import com.swordfish.touchinput.radial.settings.PsxControlKeys
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
-import com.swordfish.touchinput.radial.ui.LemuroidButtonForeground
 import gg.padkit.PadKitScope
-import gg.padkit.ids.Id
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 
+/**
+ * Nostalgia (run 21): the DualShock PSX pad uses the same Nostalgia
+ * artwork controls as the digital pad (see PsxControls.kt). The analog
+ * sticks keep the stock rendering; they are not part of the artwork
+ * package yet.
+ */
 @Composable
 fun PadKitScope.PSXDualShockLeft(
     modifier: Modifier = Modifier,
@@ -33,11 +33,15 @@ fun PadKitScope.PSXDualShockLeft(
     BaseLayoutLeft(
         settings = settings,
         modifier = modifier,
-        primaryDial = { LemuroidControlCross(id = Id.DiscreteDirection(ComposeTouchLayouts.MOTION_SOURCE_DPAD)) },
+        primaryDial = {
+            if (settings.controlState(PsxControlKeys.DPAD).visible) {
+                PsxControlCross(settings)
+            }
+        },
         secondaryDials = {
-            SecondaryButtonL1()
-            SecondaryButtonL2()
-            SecondaryButtonSelect(position = 2)
+            PsxSecondaryButtonL1(settings)
+            PsxSecondaryButtonL2(settings)
+            PsxSecondaryButtonSelect(settings, position = 2)
             SecondaryButtonMenuPlaceholder(settings)
             SecondaryAnalogLeft()
         },
@@ -52,50 +56,14 @@ fun PadKitScope.PSXDualShockRight(
     BaseLayoutRight(
         settings = settings,
         modifier = modifier,
-        primaryDial = {
-            LemuroidControlFaceButtons(
-                ids =
-                    persistentListOf(
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_A),
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_B),
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_Y),
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_X),
-                    ),
-                idsForegrounds =
-                    persistentMapOf<Id.Key, @Composable (State<Boolean>) -> Unit>(
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_A) to {
-                            LemuroidButtonForeground(
-                                pressed = it,
-                                icon = R.drawable.psx_circle,
-                            )
-                        },
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_B) to {
-                            LemuroidButtonForeground(
-                                pressed = it,
-                                icon = R.drawable.psx_cross,
-                            )
-                        },
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_Y) to {
-                            LemuroidButtonForeground(
-                                pressed = it,
-                                icon = R.drawable.psx_square,
-                            )
-                        },
-                        Id.Key(KeyEvent.KEYCODE_BUTTON_X) to {
-                            LemuroidButtonForeground(
-                                pressed = it,
-                                icon = R.drawable.psx_triangle,
-                            )
-                        },
-                    ),
-            )
-        },
+        primaryDial = { PsxControlFaceButtons(settings) },
         secondaryDials = {
-            SecondaryButtonR1()
-            SecondaryButtonR2()
-            SecondaryButtonStart(position = 2)
+            PsxSecondaryButtonR1(settings)
+            PsxSecondaryButtonR2(settings)
+            PsxSecondaryButtonStart(settings, position = 2)
             SecondaryAnalogRight()
-            SecondaryButtonMenu(settings)
+            PsxSecondaryButtonSettings(settings)
+            PsxSecondaryButtonUi(settings)
         },
     )
 }

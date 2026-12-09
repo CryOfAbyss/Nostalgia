@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
 import android.graphics.RectF
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -25,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,8 +35,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -47,7 +52,10 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -63,6 +71,7 @@ import com.swordfish.touchinput.controller.R
 import com.swordfish.touchinput.radial.LemuroidPadTheme
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
 import com.swordfish.touchinput.radial.sensors.TiltConfiguration
+import com.swordfish.touchinput.radial.settings.PsxControlKeys
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import com.swordfish.touchinput.radial.ui.GlassSurface
 import com.swordfish.touchinput.radial.ui.LemuroidButtonPressFeedback
@@ -352,10 +361,59 @@ private fun MenuEditTouchControls(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .wrapContentHeight()
+                        .heightIn(max = 600.dp)
+                        .verticalScroll(rememberScrollState())
                         .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Nostalgia (run 21): Dual Layout selector + per-control
+                // customization, PSX pads only. Other systems keep the
+                // stock editor below, unchanged.
+                val isPsxPad =
+                    TouchControllerSettingsManager.isDualLayoutController(
+                        controllerConfig.touchControllerID,
+                    )
+                if (isPsxPad) {
+                    val layoutSlot =
+                        viewModel.getLayoutSlot()
+                            .collectAsState(TouchControllerSettingsManager.LAYOUT_SLOT_1)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                viewModel.setLayoutSlot(TouchControllerSettingsManager.LAYOUT_SLOT_1)
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.touch_customize_layout_1),
+                                fontWeight =
+                                    if (layoutSlot.value == TouchControllerSettingsManager.LAYOUT_SLOT_1) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                viewModel.setLayoutSlot(TouchControllerSettingsManager.LAYOUT_SLOT_2)
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.touch_customize_layout_2),
+                                fontWeight =
+                                    if (layoutSlot.value == TouchControllerSettingsManager.LAYOUT_SLOT_2) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                            )
+                        }
+                    }
+                }
                 MenuEditTouchControlRow(Icons.Default.OpenInFull, "Scale", 0f) {
                     Slider(
                         value = touchControllerSettings.scale,
@@ -396,6 +454,68 @@ private fun MenuEditTouchControls(
                                 )
                             },
                         )
+                    }
+                }
+                if (isPsxPad) {
+                    // Nostalgia (run 21): per-control visibility + opacity,
+                    // stored per layout in the current slot's settings.
+                    var customizeExpanded by remember { mutableStateOf(false) }
+                    TextButton(onClick = { customizeExpanded = !customizeExpanded }) {
+                        Text(text = stringResource(R.string.touch_customize_customize))
+                    }
+                    if (customizeExpanded) {
+                        PsxControlKeys.ALL.forEach { controlKey ->
+                            val controlState = touchControllerSettings.controlState(controlKey)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(psxControlLabelRes(controlKey)),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Switch(
+                                        checked = controlState.visible,
+                                        onCheckedChange = { visible ->
+                                            viewModel.updateTouchControllerSettings(
+                                                touchControllerSettings.copy(
+                                                    controlStates =
+                                                        touchControllerSettings.controlStates +
+                                                            (controlKey to controlState.copy(visible = visible)),
+                                                ),
+                                            )
+                                        },
+                                    )
+                                }
+                                if (controlState.visible) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.touch_customize_opacity),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        Slider(
+                                            value = controlState.opacity,
+                                            onValueChange = { opacity ->
+                                                viewModel.updateTouchControllerSettings(
+                                                    touchControllerSettings.copy(
+                                                        controlStates =
+                                                            touchControllerSettings.controlStates +
+                                                                (controlKey to controlState.copy(opacity = opacity)),
+                                                    ),
+                                                )
+                                            },
+                                            valueRange = 0.1f..1f,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Row(
@@ -440,3 +560,27 @@ private fun MenuEditTouchControlRow(
         slider()
     }
 }
+
+// Nostalgia (run 21): labels for the PSX per-control visibility list.
+@StringRes
+private fun psxControlLabelRes(controlKey: String): Int =
+    when (controlKey) {
+        PsxControlKeys.DPAD -> R.string.touch_customize_control_dpad
+        PsxControlKeys.DPAD_UP -> R.string.touch_customize_control_dpad_up
+        PsxControlKeys.DPAD_DOWN -> R.string.touch_customize_control_dpad_down
+        PsxControlKeys.DPAD_LEFT -> R.string.touch_customize_control_dpad_left
+        PsxControlKeys.DPAD_RIGHT -> R.string.touch_customize_control_dpad_right
+        PsxControlKeys.TRIANGLE -> R.string.touch_customize_control_triangle
+        PsxControlKeys.CIRCLE -> R.string.touch_customize_control_circle
+        PsxControlKeys.SQUARE -> R.string.touch_customize_control_square
+        PsxControlKeys.CROSS -> R.string.touch_customize_control_cross
+        PsxControlKeys.L1 -> R.string.touch_customize_control_l1
+        PsxControlKeys.L2 -> R.string.touch_customize_control_l2
+        PsxControlKeys.R1 -> R.string.touch_customize_control_r1
+        PsxControlKeys.R2 -> R.string.touch_customize_control_r2
+        PsxControlKeys.SELECT -> R.string.touch_customize_control_select
+        PsxControlKeys.START -> R.string.touch_customize_control_start
+        PsxControlKeys.SETTINGS -> R.string.touch_customize_control_settings
+        PsxControlKeys.UI -> R.string.touch_customize_control_ui
+        else -> R.string.touch_customize_control_dpad
+    }

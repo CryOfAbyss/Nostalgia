@@ -84,4 +84,9 @@
     <string name="xmb_bios_guidance">Taruh file BIOS PS1 (.bin) di folder NOSTALGIA-Emulator/BIOS. File disalin otomatis ke folder sistem saat aplikasi dibuka. SwanStation membutuhkan BIOS asli untuk menjalankan game.</string>
     <string name="xmb_core_active">Aktif</string>
     <string name="game_menu_core_options">Opsi Core</string>
+    <string name="xmb_bios_warning_title">BIOS Tidak Ditemukan</string>
+    <string name="xmb_bios_warning_body">SwanStation membutuhkan BIOS PlayStation 1 asli untuk menjalankan game. Tanpa BIOS, game hanya akan menampilkan layar hitam.\n\nTaruh file BIOS (misalnya scph5501.bin) di folder NOSTALGIA-Emulator/BIOS, lalu buka kembali Nostalgia.</string>
+    <string name="xmb_bios_warning_use_pcsx">Pakai PCSX-ReARMed</string>
+    <string name="xmb_bios_warning_launch_anyway">Tetap Coba</string>
+    <string name="xmb_bios_warning_cancel">Batal</string>
 </resources>

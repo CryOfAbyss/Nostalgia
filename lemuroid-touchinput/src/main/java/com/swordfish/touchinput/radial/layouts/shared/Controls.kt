@@ -155,4 +155,13 @@ object ComposeTouchLayouts {
     const val MOTION_SOURCE_RIGHT_STICK = 2
     const val MOTION_SOURCE_DPAD_AND_LEFT_STICK = 3
     const val MOTION_SOURCE_RIGHT_DPAD = 4
+
+    /**
+     * Nostalgia (run 21): sentinel keycode emitted by the PSX pads' UI
+     * (layout switch) button. It is intercepted by the game view model,
+     * which toggles the Dual Layout slot, and is never forwarded to the
+     * core: the button sends no game input. No layout uses this keycode
+     * for a real control.
+     */
+    const val KEYCODE_LAYOUT_SWITCH = KeyEvent.KEYCODE_BUTTON_16
 }

@@ -70,8 +70,11 @@ import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.touchinput.controller.R
 import com.swordfish.touchinput.radial.LemuroidPadTheme
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
+import com.swordfish.touchinput.radial.free.PsxFreePad
+import com.swordfish.touchinput.radial.free.PsxPadEditMode
 import com.swordfish.touchinput.radial.sensors.TiltConfiguration
 import com.swordfish.touchinput.radial.settings.PsxControlKeys
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import com.swordfish.touchinput.radial.ui.GlassSurface
 import com.swordfish.touchinput.radial.ui.LemuroidButtonPressFeedback
@@ -111,6 +114,20 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
         val touchGamePads = currentControllerConfig?.getTouchControllerConfig()
         val leftGamePad = touchGamePads?.leftComposable
         val rightGamePad = touchGamePads?.rightComposable
+
+        // Nostalgia (run 28): the PSX pads use the free-position pad
+        // instead of the PadKit radial composables.
+        val isPsxPad =
+            currentControllerConfig?.touchControllerID?.let {
+                TouchControllerSettingsManager.isDualLayoutController(it)
+            } == true
+        val isDualShockPad =
+            currentControllerConfig?.touchControllerID == TouchControllerID.PSX_DUALSHOCK
+        val padEditModeState = viewModel.getPadEditMode().collectAsState(PsxPadEditMode.NONE)
+        val selectedEditControlState = viewModel.getSelectedEditControl().collectAsState(null)
+        val editorPrefsState =
+            viewModel.getEditorPrefs()
+                .collectAsState(TouchControllerSettingsManager.EditorPrefs())
 
         val hapticFeedbackMode =
             viewModel
@@ -199,16 +216,39 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             )
                         }
 
-                        leftGamePad?.invoke(
-                            this,
-                            Modifier.layoutId(GameScreenLayout.CONSTRAINTS_LEFT_PAD),
-                            touchControllerSettings,
-                        )
-                        rightGamePad?.invoke(
-                            this,
-                            Modifier.layoutId(GameScreenLayout.CONSTRAINTS_RIGHT_PAD),
-                            touchControllerSettings,
-                        )
+                        if (isPsxPad) {
+                            // Nostalgia (run 28): free-position PSX pad.
+                            // It lives inside the PadKit root (which
+                            // keeps hosting tilt simulation and the
+                            // central menu) but positions every control
+                            // itself and feeds the same input handlers.
+                            PsxFreePad(
+                                settings = touchControllerSettings,
+                                dualShock = isDualShockPad,
+                                editMode = padEditModeState.value,
+                                editorPrefs = editorPrefsState.value,
+                                selectedControl = selectedEditControlState.value,
+                                onSelectControl = { viewModel.setSelectedEditControl(it) },
+                                onInputEvents = { viewModel.handleVirtualInputEvent(it) },
+                                onPersistControlState = { key, state ->
+                                    viewModel.updateControlState(key, state)
+                                },
+                                onExitEditMode = { viewModel.setPadEditMode(PsxPadEditMode.NONE) },
+                                hapticFeedbackType = padHapticFeedback,
+                                modifier = Modifier.layoutId(GameScreenLayout.CONSTRAINTS_PSX_PAD),
+                            )
+                        } else {
+                            leftGamePad?.invoke(
+                                this,
+                                Modifier.layoutId(GameScreenLayout.CONSTRAINTS_LEFT_PAD),
+                                touchControllerSettings,
+                            )
+                            rightGamePad?.invoke(
+                                this,
+                                Modifier.layoutId(GameScreenLayout.CONSTRAINTS_RIGHT_PAD),
+                                touchControllerSettings,
+                            )
+                        }
 
                         GameScreenRunningCentralMenu(
                             modifier = Modifier.layoutId(GameScreenLayout.CONSTRAINTS_GAME_CONTAINER),
@@ -414,46 +454,122 @@ private fun MenuEditTouchControls(
                         }
                     }
                 }
-                MenuEditTouchControlRow(Icons.Default.OpenInFull, "Scale", 0f) {
-                    Slider(
-                        value = touchControllerSettings.scale,
-                        onValueChange = {
-                            viewModel.updateTouchControllerSettings(
-                                touchControllerSettings.copy(scale = it),
-                            )
-                        },
-                    )
-                }
-                MenuEditTouchControlRow(Icons.Default.Height, "Horizontal Margin", 90f) {
-                    Slider(
-                        value = touchControllerSettings.marginX,
-                        onValueChange = {
-                            viewModel.updateTouchControllerSettings(
-                                touchControllerSettings.copy(marginX = it),
-                            )
-                        },
-                    )
-                }
-                MenuEditTouchControlRow(Icons.Default.Height, "Vertical Margin", 0f) {
-                    Slider(
-                        value = touchControllerSettings.marginY,
-                        onValueChange = {
-                            viewModel.updateTouchControllerSettings(
-                                touchControllerSettings.copy(marginY = it),
-                            )
-                        },
-                    )
-                }
-                if (controllerConfig.allowTouchRotation) {
-                    MenuEditTouchControlRow(Icons.Default.RotateLeft, "Rotate", 0f) {
-                        Slider(
-                            value = touchControllerSettings.rotation,
-                            onValueChange = {
-                                viewModel.updateTouchControllerSettings(
-                                    touchControllerSettings.copy(rotation = it),
+                if (isPsxPad) {
+                    // Nostalgia (run 28): the free-position pad is edited
+                    // on the pad itself, not with the stock radial
+                    // sliders (which would do nothing for it). The two
+                    // mode buttons close this dialog and put the pad
+                    // into the chosen edit mode; grid preferences are
+                    // global editor settings.
+                    val editorPrefs =
+                        viewModel.getEditorPrefs()
+                            .collectAsState(TouchControllerSettingsManager.EditorPrefs())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                viewModel.setPadEditMode(PsxPadEditMode.MOVE)
+                                viewModel.showEditControls(false)
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.touch_editor_move))
+                        }
+                        TextButton(
+                            onClick = {
+                                viewModel.setPadEditMode(PsxPadEditMode.RESIZE)
+                                viewModel.showEditControls(false)
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.touch_editor_resize))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.touch_editor_snap),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = editorPrefs.value.snapToGrid,
+                            onCheckedChange = { snap ->
+                                viewModel.updateEditorPrefs(
+                                    editorPrefs.value.copy(snapToGrid = snap),
                                 )
                             },
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.touch_editor_grid_size),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Slider(
+                            value = editorPrefs.value.gridSize,
+                            onValueChange = { gridSize ->
+                                viewModel.updateEditorPrefs(
+                                    editorPrefs.value.copy(gridSize = gridSize),
+                                )
+                            },
+                            valueRange = 16f..128f,
+                            steps = 6,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = editorPrefs.value.gridSize.toInt().toString(),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                } else {
+                    MenuEditTouchControlRow(Icons.Default.OpenInFull, "Scale", 0f) {
+                        Slider(
+                            value = touchControllerSettings.scale,
+                            onValueChange = {
+                                viewModel.updateTouchControllerSettings(
+                                    touchControllerSettings.copy(scale = it),
+                                )
+                            },
+                        )
+                    }
+                    MenuEditTouchControlRow(Icons.Default.Height, "Horizontal Margin", 90f) {
+                        Slider(
+                            value = touchControllerSettings.marginX,
+                            onValueChange = {
+                                viewModel.updateTouchControllerSettings(
+                                    touchControllerSettings.copy(marginX = it),
+                                )
+                            },
+                        )
+                    }
+                    MenuEditTouchControlRow(Icons.Default.Height, "Vertical Margin", 0f) {
+                        Slider(
+                            value = touchControllerSettings.marginY,
+                            onValueChange = {
+                                viewModel.updateTouchControllerSettings(
+                                    touchControllerSettings.copy(marginY = it),
+                                )
+                            },
+                        )
+                    }
+                    if (controllerConfig.allowTouchRotation) {
+                        MenuEditTouchControlRow(Icons.Default.RotateLeft, "Rotate", 0f) {
+                            Slider(
+                                value = touchControllerSettings.rotation,
+                                onValueChange = {
+                                    viewModel.updateTouchControllerSettings(
+                                        touchControllerSettings.copy(rotation = it),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 if (isPsxPad) {
@@ -464,7 +580,17 @@ private fun MenuEditTouchControls(
                         Text(text = stringResource(R.string.touch_customize_customize))
                     }
                     if (customizeExpanded) {
-                        PsxControlKeys.ALL.forEach { controlKey ->
+                        // Nostalgia (run 28): on the DualShock pad the
+                        // analog controls (both sticks, L3, R3, ANALOG)
+                        // are individual rows here too, with the same
+                        // per-layout visibility + opacity semantics.
+                        val customizeKeys =
+                            if (controllerConfig.touchControllerID == TouchControllerID.PSX_DUALSHOCK) {
+                                PsxControlKeys.ALL_DUALSHOCK
+                            } else {
+                                PsxControlKeys.ALL
+                            }
+                        customizeKeys.forEach { controlKey ->
                             val controlState = touchControllerSettings.controlState(controlKey)
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -580,6 +706,11 @@ private fun psxControlLabelRes(controlKey: String): Int =
         PsxControlKeys.R2 -> R.string.touch_customize_control_r2
         PsxControlKeys.SELECT -> R.string.touch_customize_control_select
         PsxControlKeys.START -> R.string.touch_customize_control_start
+        PsxControlKeys.STICK_LEFT -> R.string.touch_customize_control_stick_left
+        PsxControlKeys.STICK_RIGHT -> R.string.touch_customize_control_stick_right
+        PsxControlKeys.L3 -> R.string.touch_customize_control_l3
+        PsxControlKeys.R3 -> R.string.touch_customize_control_r3
+        PsxControlKeys.ANALOG -> R.string.touch_customize_control_analog
         PsxControlKeys.SETTINGS -> R.string.touch_customize_control_settings
         PsxControlKeys.UI -> R.string.touch_customize_control_ui
         else -> R.string.touch_customize_control_dpad

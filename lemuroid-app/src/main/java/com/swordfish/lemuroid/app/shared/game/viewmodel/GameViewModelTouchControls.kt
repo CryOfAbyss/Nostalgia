@@ -15,6 +15,7 @@ import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_LEFT
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_RIGHT
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_DPAD
+import com.swordfish.touchinput.radial.free.PsxPadEditMode
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.settings.PsxControlKeys
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -56,10 +57,20 @@ class GameViewModelTouchControls(
     private val layoutSlot = MutableStateFlow(TouchControllerSettingsManager.LAYOUT_SLOT_1)
     private val currentSettings = MutableStateFlow<TouchControllerSettingsManager.Settings?>(null)
 
+    // Nostalgia (run 28): free-position pad editor state. The edit mode
+    // is driven from the Edit Controls dialog (Pindah / Atur ulang
+    // ukuran) and from the pad's own top bar (Selesai).
+    private val padEditMode = MutableStateFlow(PsxPadEditMode.NONE)
+    private val selectedEditControl = MutableStateFlow<String?>(null)
+
     override fun onCreate(owner: LifecycleOwner) {
         owner.launchOnState(Lifecycle.State.CREATED) {
             getTouchControllerConfig().safeCollect {
                 touchControlId.value = it.touchControllerID
+                // A pad switch (e.g. ANALOG) replaces the pad: any
+                // in-progress edit belongs to the old pad.
+                padEditMode.value = PsxPadEditMode.NONE
+                selectedEditControl.value = null
             }
         }
         owner.launchOnState(Lifecycle.State.CREATED) {
@@ -106,6 +117,48 @@ class GameViewModelTouchControls(
             } else {
                 TouchControllerSettingsManager.LAYOUT_SLOT_1
             }
+    }
+
+    // Nostalgia (run 28): free-position editor accessors.
+    fun getPadEditMode(): StateFlow<PsxPadEditMode> = padEditMode
+
+    fun setPadEditMode(mode: PsxPadEditMode) {
+        padEditMode.value = mode
+        if (mode == PsxPadEditMode.NONE) {
+            selectedEditControl.value = null
+        }
+    }
+
+    fun getSelectedEditControl(): StateFlow<String?> = selectedEditControl
+
+    fun setSelectedEditControl(key: String?) {
+        selectedEditControl.value = key
+    }
+
+    fun getEditorPrefs(): Flow<TouchControllerSettingsManager.EditorPrefs> {
+        return touchControllerSettingsManager.observeEditorPrefs()
+    }
+
+    fun updateEditorPrefs(prefs: TouchControllerSettingsManager.EditorPrefs) {
+        scope.launch {
+            touchControllerSettingsManager.storeEditorPrefs(prefs)
+        }
+    }
+
+    /**
+     * Nostalgia (run 28): merge a single control's state (visibility,
+     * opacity and/or free-position transform) into the current slot's
+     * settings and persist them. Used by the free pad while dragging
+     * and resizing.
+     */
+    fun updateControlState(
+        key: String,
+        state: TouchControllerSettingsManager.ControlState,
+    ) {
+        val current = currentSettings.value ?: return
+        updateTouchControllerSettings(
+            current.copy(controlStates = current.controlStates + (key to state)),
+        )
     }
 
     fun getTouchHapticFeedbackMode(): Flow<HapticFeedbackMode> {
@@ -159,6 +212,20 @@ class GameViewModelTouchControls(
             } as? InputEvent.Button
         if (layoutEvent?.pressed == true) {
             toggleLayoutSlot()
+        }
+
+        // Nostalgia (run 28): the PSX pads' ANALOG button cycles
+        // port 0's controller config (standard <-> dualshock — the
+        // button sits on both pads, like on a real DualShock), which
+        // applies the device type to the core and swaps the touch pad,
+        // exactly like picking the controller in the game menu. It is
+        // consumed here and never forwarded to the core.
+        val analogEvent =
+            events.firstOrNull {
+                it is InputEvent.Button && it.id == ComposeTouchLayouts.KEYCODE_ANALOG_SWITCH
+            } as? InputEvent.Button
+        if (analogEvent?.pressed == true) {
+            inputs.cycleControllerConfig(0)
         }
 
         val menuEvent = events.firstOrNull { it is InputEvent.Button && it.id == KeyEvent.KEYCODE_BUTTON_MODE }
@@ -223,6 +290,8 @@ class GameViewModelTouchControls(
     private fun handleVirtualInputButton(event: InputEvent.Button) {
         // Nostalgia (run 21): the UI (layout switch) button sends no game input.
         if (event.id == ComposeTouchLayouts.KEYCODE_LAYOUT_SWITCH) return
+        // Nostalgia (run 28): the ANALOG button sends no game input either.
+        if (event.id == ComposeTouchLayouts.KEYCODE_ANALOG_SWITCH) return
         // Nostalgia (run 21): hidden PSX face buttons send no input either;
         // their (invisible) touch slots stay so the pad does not reflow.
         if (isHiddenPsxFaceButton(event.id)) return

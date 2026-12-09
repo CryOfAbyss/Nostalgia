@@ -164,4 +164,15 @@ object ComposeTouchLayouts {
      * for a real control.
      */
     const val KEYCODE_LAYOUT_SWITCH = KeyEvent.KEYCODE_BUTTON_16
+
+    /**
+     * Nostalgia (run 28): sentinel keycode emitted by the DualShock free
+     * pad's ANALOG button. It is intercepted by the game view model,
+     * which switches port 1's controller device (standard <-> DualShock)
+     * through the same preference the game menu's Controllers option
+     * writes, and is never forwarded to the core as game input. It only
+     * ever travels on the touch-input path (PadKit / free pad events),
+     * never on the physical gamepad path.
+     */
+    const val KEYCODE_ANALOG_SWITCH = KeyEvent.KEYCODE_BUTTON_15
 }

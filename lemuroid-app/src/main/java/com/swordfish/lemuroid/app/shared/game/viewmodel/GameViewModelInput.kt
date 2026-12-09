@@ -74,6 +74,26 @@ class GameViewModelInput(
         return controllerConfigsState
     }
 
+    /**
+     * Nostalgia (run 28): cycle the controller config of a port to the
+     * next entry of the system's list (for PSX: standard <-> dualshock),
+     * persisting it through the same preference the game menu's
+     * Controllers option uses. Updating [controllerConfigsState] makes
+     * the existing collector apply the new device type to the running
+     * core and swaps the touch pad. Used by the touch pad's ANALOG
+     * button.
+     */
+    fun cycleControllerConfig(port: Int) {
+        val configs = systemCoreConfig.controllerConfigs[port].orEmpty()
+        if (configs.size < 2) return
+        val current = controllerConfigsState.value[port] ?: configs.first()
+        val next = configs[(configs.indexOf(current) + 1) % configs.size]
+        scope.launch {
+            controllerConfigsManager.setControllerConfig(system.id, systemCoreConfig, port, next)
+            controllerConfigsState.value = controllerConfigsState.value + (port to next)
+        }
+    }
+
     private fun sendStickMotions(
         event: MotionEvent,
         port: Int,

@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.settings
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -30,6 +31,26 @@ class ControllerConfigsManager(private val sharedPreferences: Lazy<SharedPrefere
                     port to currentController
                 }
         }
+
+    /**
+     * Nostalgia (run 28): persist a controller config choice for one
+     * port, using the same preference key the game menu's Controllers
+     * option reads. Used by the touch pad's ANALOG button to switch
+     * the pad (and the core's device type) at runtime.
+     */
+    suspend fun setControllerConfig(
+        systemId: SystemID,
+        systemCoreConfig: SystemCoreConfig,
+        port: Int,
+        config: ControllerConfig,
+    ) = withContext(Dispatchers.IO) {
+        sharedPreferences.get().edit {
+            putString(
+                getSharedPreferencesId(systemId.dbname, systemCoreConfig.coreID, port),
+                config.name,
+            )
+        }
+    }
 
     companion object {
         fun getSharedPreferencesId(

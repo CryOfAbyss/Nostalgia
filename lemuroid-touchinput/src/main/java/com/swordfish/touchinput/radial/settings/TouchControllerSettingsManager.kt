@@ -28,11 +28,33 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
      * Stored inside [Settings] so it is automatically persisted per
      * layout slot (see the slot-aware functions below). Keys are the
      * constants in [PsxControlKeys].
+     *
+     * Run 28 (Stage 5e): [x], [y] and [scale] carry the free-position
+     * transform used by the PSX free-position pad: the control's center
+     * as a fraction of the pad area and a size multiplier. They are
+     * nullable (null = built-in default placement) and were added with
+     * defaults, so settings JSON written by run 21 keeps decoding
+     * unchanged: existing visibility/opacity survive untouched.
      */
     @Serializable
     data class ControlState(
         val visible: Boolean = true,
         val opacity: Float = 1.0f,
+        val x: Float? = null,
+        val y: Float? = null,
+        val scale: Float? = null,
+    )
+
+    /**
+     * Nostalgia (run 28): preferences of the free-position pad editor
+     * (grid size in dp and the snap-to-grid toggle). These are global
+     * editor preferences, not per-layout data, so they live under their
+     * own preference key rather than inside [Settings].
+     */
+    @Serializable
+    data class EditorPrefs(
+        val gridSize: Float = DEFAULT_GRID_SIZE,
+        val snapToGrid: Boolean = true,
     )
 
     @Serializable
@@ -201,6 +223,34 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
             ?.let { runCatching { Json.decodeFromString(ControlState.serializer(), it) }.getOrNull() }
             ?: ControlState()
 
+    // Nostalgia (run 28): free-position editor preferences (grid size +
+    // snap toggle), cached in a StateFlow like the pad settings.
+    private var cachedEditorPrefs: MutableStateFlow<EditorPrefs>? = null
+
+    fun observeEditorPrefs(): Flow<EditorPrefs> {
+        val flow =
+            cachedEditorPrefs ?: MutableStateFlow(
+                sharedPreferences.getString(EDITOR_PREFS_KEY, null)
+                    ?.let { runCatching { Json.decodeFromString(EditorPrefs.serializer(), it) }.getOrNull() }
+                    ?: EditorPrefs(),
+            ).also { cachedEditorPrefs = it }
+        return flow
+    }
+
+    suspend fun storeEditorPrefs(prefs: EditorPrefs) {
+        val flow =
+            cachedEditorPrefs ?: MutableStateFlow(prefs).also { cachedEditorPrefs = it }
+        flow.value = prefs
+        withContext(Dispatchers.IO) {
+            sharedPreferences.edit {
+                putString(
+                    EDITOR_PREFS_KEY,
+                    Json.encodeToString(EditorPrefs.serializer(), prefs),
+                )
+            }
+        }
+    }
+
     companion object {
         const val DEFAULT_SCALE = 0.5f
         const val DEFAULT_ROTATION = 0.0f
@@ -218,6 +268,10 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         const val LAYOUT_SLOT_2 = 1
 
         private const val UI_BUTTON_STATE_KEY = "touch_controller_ui_button_state"
+
+        // Nostalgia (run 28): free-position editor preferences.
+        const val DEFAULT_GRID_SIZE = 64f
+        private const val EDITOR_PREFS_KEY = "touch_editor_prefs"
 
         fun isDualLayoutController(controllerID: TouchControllerID): Boolean =
             controllerID == TouchControllerID.PSX || controllerID == TouchControllerID.PSX_DUALSHOCK

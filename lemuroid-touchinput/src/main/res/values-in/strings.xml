@@ -24,4 +24,15 @@
     <string name="touch_customize_control_start">Start</string>
     <string name="touch_customize_control_settings">Pengaturan (gir)</string>
     <string name="touch_customize_control_ui">UI (ganti layout)</string>
+    <string name="touch_customize_control_stick_left">Stik kiri</string>
+    <string name="touch_customize_control_stick_right">Stik kanan</string>
+    <string name="touch_customize_control_l3">L3</string>
+    <string name="touch_customize_control_r3">R3</string>
+    <string name="touch_customize_control_analog">Analog</string>
+    <string name="touch_editor_move">Pindah</string>
+    <string name="touch_editor_resize">Atur ulang ukuran</string>
+    <string name="touch_editor_snap">Tempel ke kisi</string>
+    <string name="touch_editor_grid_size">Kisi-kisi</string>
+    <string name="touch_editor_done">Selesai</string>
+    <string name="touch_editor_select_hint">Ketuk sebuah kontrol</string>
 </resources>

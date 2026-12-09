@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.lib.saves.SavesManager
 import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.StatesPreviewManager
 import com.swordfish.libretrodroid.GLRetroView
+import com.swordfish.touchinput.radial.free.PsxPadEditMode
 import com.swordfish.touchinput.radial.sensors.TiltConfiguration
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
@@ -225,6 +226,38 @@ class BaseGameScreenViewModel(
 
     fun setLayoutSlot(slot: Int) {
         touchControls.setLayoutSlot(slot)
+    }
+
+    // Nostalgia (run 28): free-position pad editor delegates.
+    fun getPadEditMode(): StateFlow<PsxPadEditMode> {
+        return touchControls.getPadEditMode()
+    }
+
+    fun setPadEditMode(mode: PsxPadEditMode) {
+        touchControls.setPadEditMode(mode)
+    }
+
+    fun getSelectedEditControl(): StateFlow<String?> {
+        return touchControls.getSelectedEditControl()
+    }
+
+    fun setSelectedEditControl(key: String?) {
+        touchControls.setSelectedEditControl(key)
+    }
+
+    fun getEditorPrefs(): Flow<TouchControllerSettingsManager.EditorPrefs> {
+        return touchControls.getEditorPrefs()
+    }
+
+    fun updateEditorPrefs(prefs: TouchControllerSettingsManager.EditorPrefs) {
+        touchControls.updateEditorPrefs(prefs)
+    }
+
+    fun updateControlState(
+        key: String,
+        state: TouchControllerSettingsManager.ControlState,
+    ) {
+        touchControls.updateControlState(key, state)
     }
 
     fun onScreenOrientationChanged(orientation: TouchControllerSettingsManager.Orientation) {

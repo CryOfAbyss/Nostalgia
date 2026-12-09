@@ -25,4 +25,15 @@
     <string name="touch_customize_control_start">Start</string>
     <string name="touch_customize_control_settings">Settings (gear)</string>
     <string name="touch_customize_control_ui">UI (layout switch)</string>
+    <string name="touch_customize_control_stick_left">Left stick</string>
+    <string name="touch_customize_control_stick_right">Right stick</string>
+    <string name="touch_customize_control_l3">L3</string>
+    <string name="touch_customize_control_r3">R3</string>
+    <string name="touch_customize_control_analog">Analog</string>
+    <string name="touch_editor_move">Move</string>
+    <string name="touch_editor_resize">Resize</string>
+    <string name="touch_editor_snap">Snap to grid</string>
+    <string name="touch_editor_grid_size">Grid size</string>
+    <string name="touch_editor_done">Done</string>
+    <string name="touch_editor_select_hint">Tap a control</string>
 </resources>

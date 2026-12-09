@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 fun XmbTouchEditorHost(onExit: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val displayCutout = WindowInsets.displayCutout
     val scope = rememberCoroutineScope()
 
     val prefs = remember { SharedPreferencesHelper.getSharedPreferences(context) }
@@ -82,7 +83,7 @@ fun XmbTouchEditorHost(onExit: () -> Unit) {
                 orientation,
                 layoutSlot,
                 density,
-                WindowInsets.displayCutout,
+                displayCutout,
             )
         }.collectAsState(null)
     val settings = settingsState.value

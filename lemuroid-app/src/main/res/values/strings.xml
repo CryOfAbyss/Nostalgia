@@ -264,6 +264,7 @@
     <string name="xmb_settings_bios">BIOS</string>
     <string name="xmb_settings_cores">Choose core</string>
     <string name="xmb_settings_controls">Controls</string>
+    <string name="xmb_graphics_reset">Reset core options</string>
     <string name="xmb_about_version">Version</string>
     <string name="xmb_about_credits">Credits</string>
     <string name="xmb_about_license">License</string>

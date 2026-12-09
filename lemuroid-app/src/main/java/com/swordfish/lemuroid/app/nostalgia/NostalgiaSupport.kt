@@ -136,7 +136,10 @@ object NostalgiaStorage {
         val biosDir = File(rootDir(), "BIOS")
         val sources =
             biosDir.listFiles { f -> f.isFile && f.extension.equals("bin", ignoreCase = true) }
-                ?: return
+                ?: emptyArray()
+        if (sources.isEmpty()) {
+            appendLog(context, "BIOS check: no .bin files in NOSTALGIA-Emulator/BIOS")
+        }
         for (source in sources) {
             val target = File(systemDir, source.name)
             if (!target.exists() || target.length() != source.length()) {
@@ -146,6 +149,13 @@ object NostalgiaStorage {
                 }
             }
         }
+        // Black-screen diagnostics: record exactly which files the cores can
+        // see in the libretro system directory (names + sizes only).
+        val systemFiles =
+            systemDir.listFiles()?.filter { it.isFile }
+                ?.joinToString(", ") { "${it.name} (${it.length()} B)" }
+                ?: "<unreadable>"
+        appendLog(context, "BIOS check: system dir = $systemFiles")
     }
 
     // Stage 4b: one-way, non-destructive migration of memory-card saves

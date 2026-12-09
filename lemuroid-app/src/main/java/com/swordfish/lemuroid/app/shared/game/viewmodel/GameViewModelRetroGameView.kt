@@ -308,6 +308,13 @@ class GameViewModelRetroGameView(
         try {
             waitRetroGameViewInitialized()
             val options = coreVariablesManager.getOptionsForCore(system.id, systemCoreConfig)
+            // Black-screen diagnostics: persist the exact variables handed to
+            // the core so Logs/nostalgia.log shows the launch configuration.
+            com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(
+                appContext,
+                "Launch core=${systemCoreConfig.coreID} system=${system.id.dbname} vars=" +
+                    options.joinToString(", ") { "${it.key}=${it.value}" },
+            )
             updateCoreVariables(options)
         } catch (e: Exception) {
             Timber.e(e)

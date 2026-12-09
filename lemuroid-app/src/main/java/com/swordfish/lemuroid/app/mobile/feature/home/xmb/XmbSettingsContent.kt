@@ -655,6 +655,36 @@ private fun XmbGraphicsPageContent(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        // One-tap return to core defaults: clears every stored PSX core
+        // variable (cv_psx_*), so a bad stored combination (e.g. an old
+        // Vulkan + 4x preset) can always be undone from this page.
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val prefix =
+                            CoreVariablesManager.computeSharedPreferenceKey(
+                                "",
+                                SystemID.PSX.dbname,
+                            )
+                        val editor = prefs.edit()
+                        prefs.all.keys
+                            .filter { it.startsWith(prefix) }
+                            .forEach { editor.remove(it) }
+                        editor.apply()
+                        (context as? Activity)?.recreate()
+                    }
+                    .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(id = R.string.xmb_graphics_reset),
+                style = MaterialTheme.typography.bodyLarge,
+                color = XmbWhite,
+            )
+        }
     }
 }
 

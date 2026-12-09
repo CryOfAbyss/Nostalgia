@@ -36,6 +36,7 @@
     <string name="xmb_page_bios">BIOS</string>
     <string name="xmb_page_core">Core</string>
     <string name="xmb_open_page_hint">Ketuk untuk membuka halaman lengkap</string>
+    <string name="xmb_graphics_reset">Atur Ulang Opsi Core</string>
     <string name="xmb_graphics_group_rendering">Rendering</string>
     <string name="xmb_graphics_active_core">Core aktif: %1$s</string>
     <string name="xmb_graphics_renderer">Renderer</string>

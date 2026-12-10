@@ -239,7 +239,7 @@ class GameViewModelInput(
             .firstOrNull { controller ->
                 sequenceOf(
                     controller.id == controllerConfig.libretroId,
-                    controller.description == controllerConfig.libretroDescriptor,
+                    controllerConfig.libretroDescriptors.any { it == controller.description },
                 ).any { it }
             }?.id
     }

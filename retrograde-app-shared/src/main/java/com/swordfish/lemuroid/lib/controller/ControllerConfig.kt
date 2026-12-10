@@ -11,7 +11,12 @@ data class ControllerConfig(
     val allowTouchRotation: Boolean = false,
     val allowTouchOverlay: Boolean = true,
     val mergeDPADAndLeftStickEvents: Boolean = false,
-    val libretroDescriptor: String? = null,
+    // Acceptable core-reported controller descriptions for this config.
+    // Different cores name the same pad differently (e.g. PCSX-ReARMed
+    // reports "dualshock", SwanStation "Analog Controller (DualShock)"),
+    // so a config may list every name it answers to. Empty = match by
+    // libretroId only, as before.
+    val libretroDescriptors: List<String> = emptyList(),
     val libretroId: Int? = null,
     val tiltConfigurations: List<TiltConfiguration> = emptyList(),
 ) : Serializable {

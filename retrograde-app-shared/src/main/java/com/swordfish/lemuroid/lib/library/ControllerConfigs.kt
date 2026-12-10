@@ -72,7 +72,7 @@ object ControllerConfigs {
             R.string.controller_genesis_6,
             TouchControllerID.GENESIS_6,
             mergeDPADAndLeftStickEvents = true,
-            libretroDescriptor = "MD Joypad 6 Button",
+            libretroDescriptors = listOf("MD Joypad 6 Button"),
             tiltConfigurations =
                 listOf(
                     TILT_CONFIGURATION_DISABLED,
@@ -86,7 +86,7 @@ object ControllerConfigs {
             R.string.controller_genesis_3,
             TouchControllerID.GENESIS_3,
             mergeDPADAndLeftStickEvents = true,
-            libretroDescriptor = "MD Joypad 3 Button",
+            libretroDescriptors = listOf("MD Joypad 3 Button"),
             tiltConfigurations =
                 listOf(
                     TILT_CONFIGURATION_DISABLED,
@@ -155,7 +155,9 @@ object ControllerConfigs {
             R.string.controller_standard,
             TouchControllerID.PSX,
             mergeDPADAndLeftStickEvents = true,
-            libretroDescriptor = "standard",
+            // PCSX-ReARMed reports "standard"; SwanStation reports
+            // "Digital Controller (Gamepad)" for the same pad.
+            libretroDescriptors = listOf("standard", "Digital Controller (Gamepad)"),
             tiltConfigurations =
                 listOf(
                     TILT_CONFIGURATION_DISABLED,
@@ -171,7 +173,11 @@ object ControllerConfigs {
             R.string.controller_dualshock,
             TouchControllerID.PSX_DUALSHOCK,
             allowTouchRotation = true,
-            libretroDescriptor = "dualshock",
+            // PCSX-ReARMed reports "dualshock"; SwanStation reports
+            // "Analog Controller (DualShock)" for the same pad. Without
+            // the SwanStation name the device type was never applied
+            // there and analog axes were ignored in every game.
+            libretroDescriptors = listOf("dualshock", "Analog Controller (DualShock)"),
             tiltConfigurations =
                 listOf(
                     TILT_CONFIGURATION_DISABLED,

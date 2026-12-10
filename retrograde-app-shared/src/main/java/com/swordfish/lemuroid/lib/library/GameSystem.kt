@@ -803,6 +803,15 @@ data class GameSystem(
                                     CoreVariable("swanstation_GPU_ResolutionScale", "2"),
                                     CoreVariable("swanstation_GPU_PGXPEnable", "true"),
                                     CoreVariable("swanstation_GPU_TextureFilter", "Bilinear"),
+                                    // Nostalgia (run 46): our ANALOG button already
+                                    // expresses the user's digital/DualShock choice
+                                    // at the frontend level, so when DualShock is
+                                    // selected the sticks must be live without a
+                                    // separate core-side mode toggle; when the
+                                    // digital pad is selected there is no
+                                    // DualShock for it to affect. Default only -
+                                    // not exposed as a user setting.
+                                    CoreVariable("swanstation_Controller1_ForceAnalog", "true"),
                                 ),
                             rumbleSupported = true,
                             supportsLibretroVFS = true,

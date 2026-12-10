@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.lib.bios
 
+import android.os.Environment
 import com.swordfish.lemuroid.common.files.safeDelete
 import com.swordfish.lemuroid.common.kotlin.associateByNotNull
 import com.swordfish.lemuroid.common.kotlin.writeToFile
@@ -46,8 +47,23 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
 
     fun deleteBiosBefore(timestampMs: Long) {
         Timber.i("Pruning old bios files")
+        // Nostalgia: files in the user-managed NOSTALGIA-Emulator/BIOS
+        // folder are re-synced into the system directory at every app
+        // start (NostalgiaStorage.syncBiosFiles), so a synced file must
+        // never be pruned here — otherwise every library scan deletes
+        // it again and the next start has to restore it (whether it
+        // survived a scan was a second-granularity mtime race). If the
+        // user removes the file from that folder, the prune applies
+        // again exactly as upstream intended.
+        val userBiosNames =
+            File(File(Environment.getExternalStorageDirectory(), "NOSTALGIA-Emulator"), "BIOS")
+                .listFiles()
+                ?.map { it.name.lowercase() }
+                ?.toSet()
+                .orEmpty()
         SUPPORTED_BIOS
             .map { File(directoriesManager.getSystemDirectory(), it.libretroFileName) }
+            .filter { it.name.lowercase() !in userBiosNames }
             .filter { it.lastModified() < normalizeTimestamp(timestampMs) }
             .forEach {
                 Timber.d("Pruning old bios file: ${it.path}")

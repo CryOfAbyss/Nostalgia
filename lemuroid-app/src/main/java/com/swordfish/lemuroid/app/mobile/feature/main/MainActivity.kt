@@ -168,6 +168,15 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 selectedGameState.value = game
             }
 
+            // Run 34: the XMB home publishes its BIOS-checked play
+            // handler here while it is composed, so the context menu's
+            // Play action below runs the same SwanStation BIOS check as
+            // an XMB game tap instead of launching directly.
+            val xmbPlayHandler =
+                remember {
+                    mutableStateOf<((Game) -> Unit)?>(null)
+                }
+
             val onGameClick = { game: Game ->
                 gameInteractor.onGamePlay(game)
             }
@@ -226,6 +235,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             onGameLongClick = onGameLongClick,
                             onNavigateToRoute = { navController.navigateToRoute(it) },
                             onHelpPressed = onHelpPressed,
+                            playHandlerState = xmbPlayHandler,
                         )
                     }
                     composable(MainRoute.FAVORITES) {
@@ -372,7 +382,13 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             MainGameContextActions(
                 selectedGameState = selectedGameState,
                 shortcutSupported = gameInteractor.supportShortcuts(),
-                onGamePlay = { gameInteractor.onGamePlay(it) },
+                // Run 34: while the XMB home is composed, Play goes
+                // through its BIOS-checked handler (same check/dialog
+                // as an XMB game tap); otherwise it launches directly,
+                // exactly as upstream.
+                onGamePlay = { game ->
+                    xmbPlayHandler.value?.invoke(game) ?: gameInteractor.onGamePlay(game)
+                },
                 onGameRestart = { gameInteractor.onGameRestart(it) },
                 onFavoriteToggle = { game: Game, isFavorite: Boolean ->
                     gameInteractor.onFavoriteToggle(game, isFavorite)

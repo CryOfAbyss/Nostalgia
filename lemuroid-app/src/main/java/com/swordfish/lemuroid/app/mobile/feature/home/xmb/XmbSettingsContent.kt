@@ -1077,7 +1077,15 @@ private fun XmbSoundPageContent(
             default = false,
         )
         Spacer(modifier = Modifier.height(16.dp))
-        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+        // Nostalgia (run 34): this row opens the FULL stock settings
+        // screen (MainRoute.SETTINGS), not a sound page — label it as
+        // such instead of repeating the page's own "Suara" label.
+        XmbOpenPageRow(
+            page = page,
+            onOpen = onOpenFullPage,
+            titleRes = R.string.xmb_sound_full_settings,
+            hintRes = R.string.xmb_sound_full_settings_hint,
+        )
     }
 }
 

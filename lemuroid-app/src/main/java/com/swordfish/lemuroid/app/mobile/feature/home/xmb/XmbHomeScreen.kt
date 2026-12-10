@@ -43,13 +43,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +117,10 @@ fun XmbHomeScreen(
     onGameLongClick: (Game) -> Unit,
     onNavigateToRoute: (MainRoute) -> Unit,
     onHelpPressed: () -> Unit,
+    // Run 34: while the XMB is composed it publishes its BIOS-checked
+    // play handler here, so MainActivity can route the long-press
+    // context menu's Play action through the same check as a game tap.
+    playHandlerState: MutableState<((Game) -> Unit)?>? = null,
 ) {
     val context = LocalContext.current
 
@@ -167,6 +174,26 @@ fun XmbHomeScreen(
                     onGameClick(game)
                 } else {
                     biosWarningGame = game
+                }
+            }
+        }
+    }
+
+    // Run 34: publish the checked handler while the XMB is composed.
+    // The context menu sheet is hosted by MainActivity (outside this
+    // composition) and its Play action would otherwise launch directly,
+    // bypassing the warning above — which is why the warning only
+    // appeared sometimes. The registration is cleared on dispose, so
+    // plays launched while the XMB is not composed keep the upstream
+    // direct-launch behavior.
+    if (playHandlerState != null) {
+        val latestHandleGameClick by rememberUpdatedState(handleGameClick)
+        DisposableEffect(playHandlerState) {
+            val handler: (Game) -> Unit = { game -> latestHandleGameClick(game) }
+            playHandlerState.value = handler
+            onDispose {
+                if (playHandlerState.value === handler) {
+                    playHandlerState.value = null
                 }
             }
         }

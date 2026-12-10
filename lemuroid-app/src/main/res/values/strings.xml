@@ -309,8 +309,6 @@
     <string name="xmb_graphics_group_display">Display</string>
     <string name="xmb_graphics_show_fps">Show FPS</string>
     <string name="xmb_sound_low_latency">Low-latency audio</string>
-    <string name="xmb_sound_full_settings">Full Settings</string>
-    <string name="xmb_sound_full_settings_hint">Opens the built-in settings page (all options)</string>
     <string name="xmb_controls_haptic_feedback">Touch feedback</string>
     <string name="xmb_controls_group_vibrator">Vibrator</string>
     <string name="xmb_controls_rumble">Game rumble</string>

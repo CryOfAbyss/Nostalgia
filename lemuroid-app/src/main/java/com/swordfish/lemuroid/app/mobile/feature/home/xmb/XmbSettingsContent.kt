@@ -193,7 +193,7 @@ fun XmbSettingsContent(
                         )
                     XmbSettingsPage.LANGUAGE -> XmbLanguagePageContent()
                     XmbSettingsPage.SOUND ->
-                        XmbSoundPageContent(page) { onNavigateToRoute(MainRoute.SETTINGS) }
+                        XmbSoundPageContent(page)
                     XmbSettingsPage.CONTROLS ->
                         XmbControlsPageContent(
                             page = page,
@@ -1061,7 +1061,6 @@ private fun XmbBackRow(onBack: () -> Unit) {
 @Composable
 private fun XmbSoundPageContent(
     page: XmbSettingsPage,
-    onOpenFullPage: () -> Unit,
 ) {
     Column(
         modifier =
@@ -1076,16 +1075,11 @@ private fun XmbSoundPageContent(
             prefKey = stringResource(id = R.string.pref_key_low_latency_audio),
             default = false,
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        // Nostalgia (run 34): this row opens the FULL stock settings
-        // screen (MainRoute.SETTINGS), not a sound page — label it as
-        // such instead of repeating the page's own "Suara" label.
-        XmbOpenPageRow(
-            page = page,
-            onOpen = onOpenFullPage,
-            titleRes = R.string.xmb_sound_full_settings,
-            hintRes = R.string.xmb_sound_full_settings_hint,
-        )
+        // Nostalgia (run 35): no "open full page" row here. It led to the
+        // stock Settings hub, which duplicates every XMB settings page —
+        // the user rejected both the old "Suara" label and the run-34
+        // "Pengaturan Lengkap" relabel. The switch above is the complete
+        // sound page (user rule: no duplicates, one tidy path).
     }
 }
 

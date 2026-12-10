@@ -64,8 +64,6 @@
     <string name="xmb_graphics_group_display">Tampilan</string>
     <string name="xmb_graphics_show_fps">Tampilkan FPS</string>
     <string name="xmb_sound_low_latency">Audio Latensi Rendah</string>
-    <string name="xmb_sound_full_settings">Pengaturan Lengkap</string>
-    <string name="xmb_sound_full_settings_hint">Membuka halaman pengaturan bawaan (semua opsi)</string>
     <string name="xmb_controls_haptic_feedback">Umpan Balik Sentuh</string>
     <string name="xmb_controls_group_vibrator">Vibrator</string>
     <string name="xmb_controls_rumble">Getar Game</string>

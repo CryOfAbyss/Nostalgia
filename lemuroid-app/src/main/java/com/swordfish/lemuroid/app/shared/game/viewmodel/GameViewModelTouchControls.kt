@@ -306,6 +306,14 @@ class GameViewModelTouchControls(
     }
 
     private fun handleVirtualInputButton(event: InputEvent.Button) {
+        // Nostalgia (run 37): the gear (menu) button is a frontend control
+        // and must never reach the core. The physical-pad path consumes
+        // KEYCODE_BUTTON_MODE for the menu without forwarding it
+        // (GameViewModelInput), but the touch path leaked it through
+        // sendKeyEvent below: PCSX-ReARMed ignores the event, while
+        // SwanStation acts on it and the game exits to the home screen
+        // instead of showing the menu. Drop it like the sentinels below.
+        if (event.id == KeyEvent.KEYCODE_BUTTON_MODE) return
         // Nostalgia (run 21): the UI (layout switch) button sends no game input.
         if (event.id == ComposeTouchLayouts.KEYCODE_LAYOUT_SWITCH) return
         // Nostalgia (run 28): the ANALOG button sends no game input either.

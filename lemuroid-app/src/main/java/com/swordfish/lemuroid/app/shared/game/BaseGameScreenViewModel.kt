@@ -13,7 +13,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
-import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelInput
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelRetroGameView
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelSaves
@@ -339,25 +338,10 @@ class BaseGameScreenViewModel(
         }
 
     fun requestFinish() {
-        // Nostalgia (run 38, temporary MENU-DIAG markers): trace every
-        // game-finish request and whether the save snapshot gate lets it
-        // through. Remove once the SwanStation gear bug is diagnosed.
-        NostalgiaStorage.appendLog(appContext, "MENU-DIAG requestFinish entry")
         if (loadingState.value) return
         viewModelScope.launch {
             withLoading {
-                val snapshot = saves.captureSaveSnapshot(true)
-                if (snapshot == null) {
-                    NostalgiaStorage.appendLog(
-                        appContext,
-                        "MENU-DIAG requestFinish snapshot=null (bailed)",
-                    )
-                    return@launch
-                }
-                NostalgiaStorage.appendLog(
-                    appContext,
-                    "MENU-DIAG requestFinish snapshot ok (proceeding)",
-                )
+                val snapshot = saves.captureSaveSnapshot(true) ?: return@launch
                 saves.writeSaveSnapshot(snapshot)
                 sideEffects.requestSuccessfulFinish()
             }

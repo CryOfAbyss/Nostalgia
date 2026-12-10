@@ -76,9 +76,14 @@
     <string name="xmb_system_autosave">Simpan Otomatis</string>
     <string name="xmb_system_screen_filter">Filter Layar</string>
     <string name="xmb_system_viewport_alignment">Posisi Layar</string>
+    <string name="xmb_system_factory_reset">Reset Pabrik</string>
+    <string name="xmb_system_factory_reset_hint">Kembalikan Nostalgia ke pengaturan pabrik</string>
+    <string name="xmb_factory_reset_title">Yakin?</string>
+    <string name="xmb_factory_reset_body">Ini akan mengembalikan Nostalgia ke pengaturan pabrik. Save dan state tidak akan dihapus.</string>
     <string name="xmb_advanced_save_sync">Sinkronisasi Save</string>
     <string name="xmb_advanced_save_sync_auto">Sinkronisasi Save Otomatis</string>
     <string name="xmb_advanced_max_cache_size">Ukuran Cache Maksimum</string>
+    <string name="xmb_advanced_direct_game_load">Muat Game Langsung</string>
     <string name="xmb_bios_group_known">BIOS yang Dikenali</string>
     <string name="xmb_bios_detected">Terdeteksi</string>
     <string name="xmb_bios_missing">Tidak Terdeteksi</string>

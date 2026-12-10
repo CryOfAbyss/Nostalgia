@@ -321,9 +321,14 @@
     <string name="xmb_system_autosave">Auto-save</string>
     <string name="xmb_system_screen_filter">Screen filter</string>
     <string name="xmb_system_viewport_alignment">Viewport alignment</string>
+    <string name="xmb_system_factory_reset">Factory reset</string>
+    <string name="xmb_system_factory_reset_hint">Reset Nostalgia to its factory settings</string>
+    <string name="xmb_factory_reset_title">Are you sure?</string>
+    <string name="xmb_factory_reset_body">This will reset Nostalgia to its factory settings. Saves and states will be preserved.</string>
     <string name="xmb_advanced_save_sync">Save sync</string>
     <string name="xmb_advanced_save_sync_auto">Automatic save sync</string>
     <string name="xmb_advanced_max_cache_size">Maximum cache size</string>
+    <string name="xmb_advanced_direct_game_load">Direct game load</string>
     <string name="xmb_bios_group_known">Known BIOS</string>
     <string name="xmb_bios_detected">Detected</string>
     <string name="xmb_bios_missing">Not detected</string>

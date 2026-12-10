@@ -41,10 +41,12 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VideogameAsset
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -69,6 +71,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
 import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.shared.coreoptions.CoreOptionsPreferenceHelper
+import com.swordfish.lemuroid.app.shared.settings.SettingsInteractor
 import com.swordfish.lemuroid.app.utils.android.settings.booleanPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.indexPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.intPreferenceState
@@ -127,7 +130,7 @@ fun XmbSettingsContent(
     // Held as state (not just remember) so the Core page can switch the
     // active core in place and the Grafis page re-renders against the new
     // core immediately; resumeTick still re-reads the stored selection
-    // whenever the user returns from the stock core-selection screen.
+    // whenever the XMB resumes (e.g. after the touch editor closes).
     var coreConfig by remember { mutableStateOf(resolveActivePsxCoreConfig(prefs)) }
     LaunchedEffect(resumeTick) { coreConfig = resolveActivePsxCoreConfig(prefs) }
     val graphicsOptionLabels =
@@ -203,22 +206,16 @@ fun XmbSettingsContent(
                             },
                         )
                     XmbSettingsPage.SYSTEM ->
-                        XmbSystemPageContent(page) { onNavigateToRoute(MainRoute.SYSTEMS) }
+                        XmbSystemPageContent()
                     XmbSettingsPage.ADVANCED ->
-                        XmbAdvancedPageContent(page) {
-                            onNavigateToRoute(MainRoute.SETTINGS_ADVANCED)
-                        }
+                        XmbAdvancedPageContent()
                     XmbSettingsPage.BIOS ->
-                        XmbBiosPageContent(page) { onNavigateToRoute(MainRoute.SETTINGS_BIOS) }
+                        XmbBiosPageContent()
                     XmbSettingsPage.CORE ->
                         XmbCorePageContent(
-                            page = page,
                             prefs = prefs,
                             activeCoreConfig = coreConfig,
                             onCoreSelected = { coreConfig = it },
-                            onOpenFullPage = {
-                                onNavigateToRoute(MainRoute.SETTINGS_CORES_SELECTION)
-                            },
                         )
                 }
             }
@@ -267,9 +264,11 @@ private fun XmbPageRow(
 }
 
 /**
- * Row that opens the page's full stock screen. Filled pages keep it at
- * the bottom for everything that still lives outside the XMB (physical
- * gamepad bindings, save-sync provider setup, other systems' cores).
+ * Row that opens a screen outside the settings drill-down. Since run
+ * 36 only the Kontrol page still uses it (the touch editor overlay and
+ * the physical-gamepad settings); every other page absorbed the unique
+ * items of its stock screen and dropped this row — the stock screens
+ * duplicated the XMB pages (user rule: no duplicates, one tidy path).
  */
 @Composable
 private fun XmbOpenPageRow(
@@ -1054,8 +1053,11 @@ private fun XmbBackRow(onBack: () -> Unit) {
 // Every control below reads and writes the same preference keys, with
 // the same defaults, as the stock settings screens (via the same
 // preference state helpers over the same harmony SharedPreferences),
-// so the XMB and the stock UI can never disagree. Each page keeps the
-// open-page row at the bottom for what still lives outside the XMB.
+// so the XMB and the stock UI can never disagree. Since run 36 no page
+// links out to the stock screen it mirrors anymore: the unique stock
+// items were absorbed into these pages and the rest was duplication.
+// (The Kontrol page's physical-gamepad row stays — it is not a mirror
+// of that page, and the user ordered it kept.)
 // ---------------------------------------------------------------------
 
 @Composable
@@ -1250,10 +1252,9 @@ private fun XmbTiltSensitivityPicker(onBack: () -> Unit) {
 }
 
 @Composable
-private fun XmbSystemPageContent(
-    page: XmbSettingsPage,
-    onOpenFullPage: () -> Unit,
-) {
+private fun XmbSystemPageContent() {
+    val context = LocalContext.current
+    var showFactoryResetDialog by remember { mutableStateOf(false) }
     val stringPrefs =
         listOf(
             XmbStringPref(
@@ -1298,15 +1299,75 @@ private fun XmbSystemPageContent(
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+        // Factory reset (run 36): absorbed from the stock Advanced
+        // screen, where it was the one item not duplicated anywhere in
+        // the XMB. The row that used to open the stock Systems screen
+        // is gone — that screen is only a library browser (a grid of
+        // systems with games), not a settings page.
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { showFactoryResetDialog = true }
+                    .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(id = R.string.xmb_system_factory_reset),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = XmbWhite.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(id = R.string.xmb_system_factory_reset_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = XmbDimmed,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (showFactoryResetDialog) {
+            // Mirrors the stock FactoryResetDialog: same confirmation
+            // gate, then SettingsInteractor.resetAllSettings() — clears
+            // both SharedPreferences files, schedules a library sync,
+            // enqueues a full cache clean and deletes downloaded cores.
+            // Where the stock screen pops back to the settings root,
+            // the XMB recreates the activity so every page re-reads the
+            // cleared preferences (the Grafis reset row's pattern).
+            AlertDialog(
+                onDismissRequest = { showFactoryResetDialog = false },
+                title = { Text(text = stringResource(id = R.string.xmb_factory_reset_title)) },
+                text = { Text(text = stringResource(id = R.string.xmb_factory_reset_body)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showFactoryResetDialog = false
+                            val appContext = context.applicationContext
+                            SettingsInteractor(
+                                appContext,
+                                DirectoriesManager(appContext),
+                            ).resetAllSettings()
+                            (context as? Activity)?.recreate()
+                        },
+                    ) {
+                        Text(text = stringResource(id = R.string.ok))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showFactoryResetDialog = false }) {
+                        Text(text = stringResource(id = R.string.xmb_bios_warning_cancel))
+                    }
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun XmbAdvancedPageContent(
-    page: XmbSettingsPage,
-    onOpenFullPage: () -> Unit,
-) {
+private fun XmbAdvancedPageContent() {
     val context = LocalContext.current
     // Same values/labels/default the stock Advanced screen derives in
     // AdvancedSettingsViewModel from CacheCleaner.
@@ -1346,8 +1407,17 @@ private fun XmbAdvancedPageContent(
             default = false,
         )
         XmbStringPrefRow(pref = cachePref, onClick = { showCachePicker = true })
-        Spacer(modifier = Modifier.height(16.dp))
-        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+        // Direct game load (run 36): absorbed from the stock Advanced
+        // screen — same key and same default (true) the stock switch
+        // and SettingsManager.allowDirectGameLoad() use. Everything
+        // else on that screen already lived in the XMB (rumble/tilt on
+        // Kontrol, low-latency audio on Suara, cache size above), so
+        // the row that opened it is gone.
+        XmbPrefSwitchRow(
+            title = stringResource(id = R.string.xmb_advanced_direct_game_load),
+            prefKey = stringResource(id = R.string.pref_key_allow_direct_game_load),
+            default = true,
+        )
     }
 }
 
@@ -1359,10 +1429,7 @@ private data class XmbBiosData(
 )
 
 @Composable
-private fun XmbBiosPageContent(
-    page: XmbSettingsPage,
-    onOpenFullPage: () -> Unit,
-) {
+private fun XmbBiosPageContent() {
     val context = LocalContext.current
     val dataState =
         produceState<XmbBiosData?>(initialValue = null) {
@@ -1464,18 +1531,18 @@ private fun XmbBiosPageContent(
                 color = XmbDimmed,
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+        // Run 36: the row that opened the stock BIOS screen is gone.
+        // That screen only lists the same BiosManager detected/missing
+        // entries shown above (its rows are no-ops) plus other systems'
+        // BIOS files, which are meaningless in a PS1-only build.
     }
 }
 
 @Composable
 private fun XmbCorePageContent(
-    page: XmbSettingsPage,
     prefs: SharedPreferences,
     activeCoreConfig: SystemCoreConfig,
     onCoreSelected: (SystemCoreConfig) -> Unit,
-    onOpenFullPage: () -> Unit,
 ) {
     val psxConfigs =
         remember {
@@ -1542,8 +1609,11 @@ private fun XmbCorePageContent(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        XmbOpenPageRow(page = page, onOpen = onOpenFullPage)
+        // Run 36: the row that opened the stock core-selection screen
+        // is gone. That screen's PSX picker performs the same
+        // CoresSelection write as the list above; its remaining entries
+        // are other systems' cores (plus an NDS banner), meaningless in
+        // a PS1-only build.
     }
 }
 

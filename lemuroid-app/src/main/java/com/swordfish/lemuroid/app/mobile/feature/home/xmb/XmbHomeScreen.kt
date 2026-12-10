@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -319,21 +320,31 @@ fun XmbHomeScreen(
                     .padding(start = 24.dp, bottom = 18.dp),
         )
 
+        // The exit door is composed after (above) the category content
+        // so a game row can never swallow its tap. The 48dp box is the
+        // touch target; the icon inside stays 30dp in exactly its old
+        // spot (15dp + 9dp centering = the old 24dp end / 14dp bottom
+        // offsets), so nothing looks different.
         val activity = context as? Activity
-        Icon(
-            imageVector = Icons.Outlined.DoorFront,
-            contentDescription = stringResource(id = R.string.xmb_exit),
-            tint = XmbWhite.copy(alpha = 0.85f),
+        Box(
+            contentAlignment = Alignment.Center,
             modifier =
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 14.dp)
-                    .size(30.dp)
+                    .padding(end = 15.dp, bottom = 5.dp)
+                    .size(48.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { activity?.finish() },
-        )
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.DoorFront,
+                contentDescription = stringResource(id = R.string.xmb_exit),
+                tint = XmbWhite.copy(alpha = 0.85f),
+                modifier = Modifier.size(30.dp),
+            )
+        }
 
         if (touchEditorOpen) {
             XmbTouchEditorHost(onExit = { touchEditorOpen = false })
@@ -583,13 +594,19 @@ private fun XmbGameList(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
+        // Keep rows clear of the bottom-right exit door: the end
+        // padding stops row content short of the door's touch target,
+        // and the bottom padding lets the last row scroll fully above
+        // it instead of resting underneath.
+        contentPadding = PaddingValues(end = 48.dp, bottom = 72.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(games, key = { _, game -> game.id }) { index, game ->
             XmbGameRow(
                 game = game,
                 selected = index == selectedIndex,
-                onClick = {
+                onSelect = { selectedIndex = index },
+                onLaunch = {
                     selectedIndex = index
                     onGameClick(game)
                 },
@@ -604,7 +621,8 @@ private fun XmbGameList(
 private fun XmbGameRow(
     game: Game,
     selected: Boolean,
-    onClick: () -> Unit,
+    onSelect: () -> Unit,
+    onLaunch: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -620,16 +638,25 @@ private fun XmbGameRow(
             MaterialTheme.typography.titleMedium
         }
 
+    // Only the cover icon and the game name launch the game (through
+    // the same BIOS-checked handler as before). Tapping the subtitle
+    // or the row's empty area just moves the selection glow, so a
+    // stray tap near the exit door can no longer start a game by
+    // accident. Long-press opens the context menu from the icon, the
+    // name, and the row.
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .combinedClickable(onClick = onSelect, onLongClick = onLongClick)
                 .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LemuroidSmallGameImage(
-            modifier = Modifier.size(48.dp),
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .combinedClickable(onClick = onLaunch, onLongClick = onLongClick),
             game = game,
         )
         Spacer(modifier = Modifier.width(14.dp))
@@ -640,6 +667,11 @@ private fun XmbGameRow(
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier.combinedClickable(
+                        onClick = onLaunch,
+                        onLongClick = onLongClick,
+                    ),
             )
             Text(
                 text = subtitle,

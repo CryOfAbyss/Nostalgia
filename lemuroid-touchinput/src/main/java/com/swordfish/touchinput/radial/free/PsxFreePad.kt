@@ -137,6 +137,15 @@ fun PsxFreePad(
 
     val controls = remember(dualShock) { PsxPadDefaults.controls(dualShock) }
 
+    // Run 48: the pointerInput coroutine below is keyed only on the
+    // game/edit branch, so toggling ANALOG mid-session does not
+    // restart it. Hit testing must therefore read the control list
+    // through this delegate — capturing `controls` raw froze the
+    // digital list (no sticks/L3/R3) inside the coroutine while
+    // rendering showed the DualShock pad, and the sticks could
+    // never engage after toggling in.
+    val currentControls by rememberUpdatedState(controls)
+
     // Local transform overrides: while a drag is in flight (and until
     // the persisted settings round-trip lands), these win over the
     // stored values so the control follows the finger with no lag.
@@ -247,7 +256,7 @@ fun PsxFreePad(
         individualDirections: Boolean,
     ): String? {
         if (widthPx <= 0f || heightPx <= 0f) return null
-        for (key in controls.asReversed()) {
+        for (key in currentControls.asReversed()) {
             if (PsxPadDefaults.isDirectionKey(key) && !individualDirections) continue
             if (!currentSettings.controlState(key).visible) continue
             if (PsxPadDefaults.isDirectionKey(key) &&
@@ -290,7 +299,7 @@ fun PsxFreePad(
         if (widthPx <= 0f || heightPx <= 0f) return null
         var bestKey: String? = null
         var bestDistance = Float.MAX_VALUE
-        for (key in controls) {
+        for (key in currentControls) {
             if (!isStickKey(key)) continue
             if (!currentSettings.controlState(key).visible) continue
             val transform = effectiveTransformLive(key)

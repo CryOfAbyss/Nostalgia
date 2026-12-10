@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.shared.game.viewmodel
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -20,9 +21,11 @@ import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.game.GameLoader
 import com.swordfish.lemuroid.lib.game.GameLoaderError
 import com.swordfish.lemuroid.lib.game.GameLoaderException
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
@@ -31,6 +34,7 @@ import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
 import com.swordfish.libretrodroid.VirtualFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -45,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(FlowPreview::class)
@@ -76,6 +81,14 @@ class GameViewModelRetroGameView(
     private val retroGameViewFlow = MutableStateFlow<GLRetroView?>(null)
     var retroGameView: GLRetroView? by MutableStateProperty(retroGameViewFlow)
 
+    // Nostalgia (run 42): session identity for the log lines — the game
+    // being played plus its primary file, captured as the load flow
+    // passes through initialize() and createRetroView().
+    private var currentGame: Game? = null
+    private var gameFileName: String? = null
+    private var gameFileSizeBytes: Long? = null
+    private var gameStartedLogged = false
+
     fun getGameState(): Flow<GameState> {
         return gameState.debounce(200)
     }
@@ -89,6 +102,8 @@ class GameViewModelRetroGameView(
     ) {
         val currentState = gameState.value
         if (currentState != GameState.Uninitialized) return
+
+        currentGame = game
 
         val autoSaveEnabled = settingsManager.autoSave()
         val filter = settingsManager.screenFilter()
@@ -120,6 +135,14 @@ class GameViewModelRetroGameView(
         loadingStatesFlow
             .flowOn(Dispatchers.IO)
             .catch {
+                // Nostalgia (run 42): record the real failure — class,
+                // message and full stack — before it is converted into
+                // the user-facing message below.
+                com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(
+                    appContext,
+                    "ERROR Game load failed: ${it.javaClass.name}: ${it.message}\n" +
+                        Log.getStackTraceString(it),
+                )
                 val message =
                     if (it is GameLoaderException) {
                         getErrorMessage(it.error)
@@ -183,8 +206,46 @@ class GameViewModelRetroGameView(
             }
         }
 
+        // Nostalgia (run 42): capture the primary game file for the
+        // launch log line. Set before the view flow emits, so the line
+        // written by initializeCoreVariablesFlow can rely on it.
+        when (val gameFiles = currentState.gameData.gameFiles) {
+            is RomFiles.Standard ->
+                gameFiles.files.firstOrNull()?.let { file ->
+                    gameFileName = file.name
+                    gameFileSizeBytes = runCatching { file.length() }.getOrNull()
+                }
+            is RomFiles.Virtual ->
+                gameFiles.files.firstOrNull()?.let { entry ->
+                    gameFileName = File(entry.filePath).name
+                    gameFileSizeBytes =
+                        runCatching { entry.fd.statSize }.getOrNull()?.takeIf { it >= 0 }
+                }
+        }
+
         retroGameViewFlow.value = result
         gameState.value = GameState.Ready
+
+        // Nostalgia (run 42): the load is only a success once the core
+        // actually presents a frame; record that moment once per session.
+        if (!gameStartedLogged) {
+            gameStartedLogged = true
+            scope.launch {
+                try {
+                    waitGLEvent<GLRetroView.GLRetroEvents.FrameRendered>()
+                    com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(
+                        appContext,
+                        "Game started: ${currentGame?.displayName() ?: "unknown"}",
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A session that never presents a frame simply has
+                    // no "Game started" line; the failure itself is
+                    // recorded through the ERROR lines.
+                }
+            }
+        }
 
         return currentState.gameData to result
     }
@@ -334,15 +395,88 @@ class GameViewModelRetroGameView(
             val options = coreVariablesManager.getOptionsForCore(system.id, systemCoreConfig)
             // Black-screen diagnostics: persist the exact variables handed to
             // the core so Logs/nostalgia.log shows the launch configuration.
-            com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(
-                appContext,
-                "Launch core=${systemCoreConfig.coreID} system=${system.id.dbname} vars=" +
-                    options.joinToString(", ") { "${it.key}=${it.value}" },
-            )
+            // Run 42: the line now also names the game and its file, and a
+            // readable Settings summary of the effective configuration
+            // follows it.
+            val game = currentGame
+            val launchLine =
+                if (game != null) {
+                    "Launch game=\"${game.displayName()}\" " +
+                        "file=\"${gameFileName ?: game.fileName}\" " +
+                        "size=${gameFileSizeBytes?.let { "$it B" } ?: "?"} " +
+                        "core=${systemCoreConfig.coreID} system=${system.id.dbname} vars=" +
+                        options.joinToString(", ") { "${it.key}=${it.value}" }
+                } else {
+                    "Launch core=${systemCoreConfig.coreID} system=${system.id.dbname} vars=" +
+                        options.joinToString(", ") { "${it.key}=${it.value}" }
+                }
+            com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(appContext, launchLine)
+            buildSettingsSummary(options)?.let { summary ->
+                com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(appContext, summary)
+            }
             updateCoreVariables(options)
         } catch (e: Exception) {
             Timber.e(e)
         }
+    }
+
+    /**
+     * Nostalgia (run 42): one readable line with the EFFECTIVE settings
+     * of the session. Values are resolved the way the core will run
+     * them: the running core's own reported variables first (they carry
+     * the core's internal defaults for anything the frontend never
+     * set), overlaid with the frontend-resolved options — the core
+     * config defaults merged with the stored user values, which
+     * [initializeCoreVariablesFlow] is about to hand to the core. A
+     * value that neither source can provide is written as "?" instead
+     * of being silently dropped.
+     */
+    private fun buildSettingsSummary(options: List<CoreVariable>): String? {
+        return runCatching {
+            val effective = mutableMapOf<String, String>()
+            runCatching {
+                retroGameView?.getVariables()?.forEach { variable ->
+                    val key = variable.key
+                    val value = variable.value
+                    if (key != null && value != null) {
+                        effective[key] = value
+                    }
+                }
+            }
+            options.forEach { effective[it.key] = it.value }
+
+            val fpsCounter =
+                runCatching {
+                    val prefs = SharedPreferencesHelper.getSharedPreferences(appContext)
+                    val key = appContext.getString(R.string.pref_key_show_fps)
+                    if (prefs.getBoolean(key, false)) "on" else "off"
+                }.getOrElse { "?" }
+
+            fun field(key: String): String = effective[key] ?: "?"
+
+            when (systemCoreConfig.coreID) {
+                CoreID.SWANSTATION -> {
+                    val scale = field("swanstation_GPU_ResolutionScale")
+                    "Settings: core=SWANSTATION, " +
+                        "renderer=${field("swanstation_GPU_Renderer")}, " +
+                        "scale=${if (scale == "?") scale else "${scale}x"}, " +
+                        "textureFilter=${field("swanstation_GPU_TextureFilter")}, " +
+                        "pgxp=${field("swanstation_GPU_PGXPEnable")}, " +
+                        "hdTextures=${field("swanstation_TextureReplacements_EnableVRAMWriteReplacements")}, " +
+                        "preloadHd=${field("swanstation_TextureReplacements_PreloadTextures")}, " +
+                        "fpsCounter=$fpsCounter"
+                }
+                CoreID.PCSX_REARMED ->
+                    "Settings: core=PCSX_REARMED, " +
+                        "frameskip=${field("pcsx_rearmed_frameskip")}, " +
+                        "dynamicRecompiler=${field("pcsx_rearmed_drc")}, " +
+                        "fpsCounter=$fpsCounter"
+                else ->
+                    "Settings: core=${systemCoreConfig.coreID}, " +
+                        options.joinToString(", ") { "${it.key}=${it.value}" } +
+                        ", fpsCounter=$fpsCounter"
+            }
+        }.getOrNull()
     }
 
     private suspend fun initializeRumbleFlow() {
@@ -379,6 +513,14 @@ class GameViewModelRetroGameView(
                 GLRetroView.ERROR_SERIALIZATION -> GameLoaderError.Saves
                 else -> GameLoaderError.Generic
             }
+
+        // Nostalgia (run 42): this failure path has no throwable, so
+        // record the raw error code and its mapping before the finish
+        // converts it into a user-facing message.
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(
+            appContext,
+            "ERROR GLRetroView error code=$errorCode mapped=$gameLoaderError",
+        )
 
         sideEffects.requestFailureFinish(getErrorMessage(gameLoaderError))
     }

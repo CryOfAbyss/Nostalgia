@@ -260,6 +260,105 @@ object NostalgiaStorage {
     fun fileTimestamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
 }
 
+/**
+ * Run 42: in-memory mirror of this process's own logcat stream.
+ * Libretro cores and LibretroDroid write their diagnostics to the
+ * Android system log under this process; the session log file never
+ * sees them, which is why load failures used to surface only as a
+ * generic message. While a game runs, the mirror keeps a rolling
+ * buffer of the most recent lines; the game activity flushes the
+ * buffer into Logs/nostalgia.log when the session ends, so a failure
+ * report carries the core's own last words. Everything is defensive:
+ * if logcat cannot be read on the device, the mirror stays empty and
+ * the rest of the logging is unaffected.
+ */
+object NostalgiaLogcatCapture {
+    private const val MAX_LINES = 300
+    private const val MAX_LINE_LENGTH = 512
+
+    private val lock = Any()
+    private val buffer = ArrayDeque<String>()
+
+    @Volatile
+    private var active = false
+
+    @Volatile
+    private var process: Process? = null
+
+    fun start() {
+        if (active) return
+        active = true
+        val thread =
+            Thread {
+                try {
+                    val started =
+                        Runtime.getRuntime().exec(
+                            arrayOf(
+                                "logcat",
+                                "-v",
+                                "threadtime",
+                                "--pid=${android.os.Process.myPid()}",
+                            ),
+                        )
+                    process = started
+                    started.inputStream.bufferedReader().forEachLine { line ->
+                        if (!active) return@forEachLine
+                        synchronized(lock) {
+                            buffer.addLast(line.take(MAX_LINE_LENGTH))
+                            while (buffer.size > MAX_LINES) buffer.removeFirst()
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Logcat unavailable on this device: fail silently.
+                } finally {
+                    process = null
+                }
+            }
+        thread.isDaemon = true
+        thread.name = "nostalgia-logcat-capture"
+        thread.start()
+    }
+
+    /** Writes the buffered lines into the session log, then stops the capture. */
+    fun flushToLog(
+        context: Context,
+        reason: String,
+    ) {
+        if (!active) return
+        active = false
+        val lines =
+            synchronized(lock) {
+                val snapshot = buffer.toList()
+                buffer.clear()
+                snapshot
+            }
+        stop()
+        if (lines.isEmpty()) {
+            NostalgiaStorage.appendLog(
+                context,
+                "--- core/system log: no lines captured (session end: $reason) ---",
+            )
+            return
+        }
+        val block =
+            buildString {
+                append("--- core/system log (last ${lines.size} lines, session end: $reason) ---\n")
+                lines.forEach { append(it).append('\n') }
+                append("--- end core/system log ---")
+            }
+        NostalgiaStorage.appendLog(context, block)
+    }
+
+    private fun stop() {
+        try {
+            process?.destroy()
+        } catch (e: Exception) {
+            // Best effort only.
+        }
+        process = null
+    }
+}
+
 object NostalgiaCrashLogger {
     fun install(context: Context) {
         val appContext = context.applicationContext

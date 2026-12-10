@@ -15,6 +15,8 @@ import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.GameActivity
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
+import com.swordfish.lemuroid.app.nostalgia.NostalgiaLogcatCapture
+import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.ImmersiveActivity
@@ -93,6 +95,10 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setUpExceptionsHandler()
+        // Nostalgia (run 42): mirror this process's logcat (where the
+        // core's own messages land) for the duration of the session;
+        // the finish paths flush it into Logs/nostalgia.log.
+        NostalgiaLogcatCapture.start()
         GameService.startService(applicationContext, intent)
         game = intent.getSerializableExtra(EXTRA_GAME) as Game
         systemCoreConfig = intent.getSerializableExtra(EXTRA_SYSTEM_CORE_CONFIG) as SystemCoreConfig
@@ -310,6 +316,16 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     private fun performSuccessfulActivityFinish() {
+        // Nostalgia (run 42): close the session in the log, with the
+        // mirrored core/system lines attached.
+        runCatching {
+            NostalgiaStorage.appendLog(
+                applicationContext,
+                "Session ended: ${game.displayName()} (quit)",
+            )
+            NostalgiaLogcatCapture.flushToLog(applicationContext, "quit")
+        }
+
         val resultIntent =
             Intent().apply {
                 putExtra(PLAY_GAME_RESULT_SESSION_DURATION, System.currentTimeMillis() - startGameTime)
@@ -323,6 +339,22 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
     private fun performUnexpectedErrorFinish(exception: Throwable) {
         Timber.e(exception, "Handling java exception in BaseGameActivity")
+        // Nostalgia (run 42): the full throwable goes to the session
+        // log; the user still only sees its message. Guarded: this
+        // handler runs on the crashing thread and must never break.
+        runCatching {
+            NostalgiaStorage.appendLog(
+                applicationContext,
+                "ERROR Unexpected error: ${exception.javaClass.name}: ${exception.message}\n" +
+                    android.util.Log.getStackTraceString(exception),
+            )
+            NostalgiaStorage.appendLog(
+                applicationContext,
+                "Session ended: ${game.displayName()} (error)",
+            )
+            NostalgiaLogcatCapture.flushToLog(applicationContext, "error")
+        }
+
         val resultIntent =
             Intent().apply {
                 putExtra(PLAY_GAME_RESULT_ERROR, exception.message)
@@ -333,6 +365,18 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     private fun performErrorFinish(message: String) {
+        // Nostalgia (run 42): record the failure message verbatim and
+        // close the session in the log; any underlying throwable was
+        // already logged at its origin (load flow / retro view).
+        runCatching {
+            NostalgiaStorage.appendLog(applicationContext, "ERROR $message")
+            NostalgiaStorage.appendLog(
+                applicationContext,
+                "Session ended: ${game.displayName()} (error)",
+            )
+            NostalgiaLogcatCapture.flushToLog(applicationContext, "error")
+        }
+
         val resultIntent =
             Intent().apply {
                 putExtra(PLAY_GAME_RESULT_ERROR, message)
@@ -366,6 +410,10 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     override fun onDestroy() {
         if (!isChangingConfigurations) {
             GameService.requestTermination()
+            // Nostalgia (run 42): safety net — if a finish path did not
+            // flush the logcat mirror, do it here. A no-op after a
+            // regular flush.
+            NostalgiaLogcatCapture.flushToLog(applicationContext, "destroyed")
         }
         super.onDestroy()
     }

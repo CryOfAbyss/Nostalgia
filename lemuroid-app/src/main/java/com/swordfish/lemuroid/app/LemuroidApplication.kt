@@ -17,6 +17,7 @@ import dagger.android.AndroidInjector
 import dagger.android.DispatchingAndroidInjector
 import dagger.android.support.DaggerApplication
 import javax.inject.Inject
+import com.swordfish.lemuroid.BuildConfig
 
 class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderFactory {
     @Inject
@@ -27,7 +28,14 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
         super.onCreate()
 
         com.swordfish.lemuroid.app.nostalgia.NostalgiaCrashLogger.install(this)
-        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(this, "App start")
+        // Run 42: one context line per process start, so every session
+        // log states the app build and the device it ran on.
+        com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage.appendLog(
+            this,
+            "App start: Nostalgia ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), " +
+                "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT}), " +
+                "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+        )
 
         val initializeComponent =
             if (isMainProcess()) {

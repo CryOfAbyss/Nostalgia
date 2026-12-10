@@ -146,7 +146,10 @@ class GameLoader(
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error while preparing game")
-                throw GameLoaderException(GameLoaderError.Generic)
+                // Nostalgia (run 42): keep the original failure as the
+                // cause, so the session log can record what actually
+                // went wrong. The user-facing error stays generic.
+                throw GameLoaderException(GameLoaderError.Generic).apply { initCause(e) }
             }
         }
 

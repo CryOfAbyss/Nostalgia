@@ -73,10 +73,14 @@ enum class PsxPadEditMode {
  *   8 anchors (diagonals included, same anchor geometry and dead zone
  *   as PadKit's CrossPointerHandler), emitting event-space offsets
  *   (x right, y up);
- * - the sticks capture one pointer each, measure the drag from the
- *   touch-down point, clamp it to the unit circle and apply PadKit's
+ * - the sticks capture one pointer each and track the thumb's
+ *   absolute position relative to the stick center (PPSSPP-style,
+ *   run 47), clamp it to the unit circle and apply PadKit's
  *   circle-to-square mapping, emitting ContinuousDirection events;
- *   they spring back to center on release;
+ *   they spring back to center on release. In game mode a touch
+ *   inside a visible stick's gate circle engages that stick before
+ *   any button or the D-Pad is considered, so a customized button
+ *   overlapping the stick cannot steal the touch;
  * - hidden controls neither render nor accept input, in game mode and
  *   in the editor alike.
  *
@@ -263,6 +267,45 @@ fun PsxFreePad(
         return null
     }
 
+    /**
+     * Run 47 (game mode only): circular hit test over the visible
+     * sticks' gate circles, checked before [hitControl] and the
+     * D-Pad cross. The sticks sit first in the controls list, so the
+     * square test above checks them LAST — a customized button whose
+     * square overlaps the stick area stole every touch and the stick
+     * never engaged (knob static, no analog input). Inside the gate
+     * circle the stick now wins; outside it the existing order is
+     * unchanged (including the square fallback, so the corners of a
+     * stick's square still engage it when nothing else covers them).
+     * The gate artwork's diameter is 376/512 of the control size, so
+     * the radius is 0.367 x size. If both gates overlap, the nearer
+     * center wins. The editor never calls this: its hit testing is
+     * the unchanged square test with individual directions.
+     */
+    fun hitStick(
+        position: Offset,
+        widthPx: Float,
+        heightPx: Float,
+    ): String? {
+        if (widthPx <= 0f || heightPx <= 0f) return null
+        var bestKey: String? = null
+        var bestDistance = Float.MAX_VALUE
+        for (key in controls) {
+            if (!isStickKey(key)) continue
+            if (!currentSettings.controlState(key).visible) continue
+            val transform = effectiveTransformLive(key)
+            val sizePx =
+                PsxPadDefaults.baseSizeDp(key) * currentRenderScale * transform.scale * density
+            val center = Offset(transform.cx * widthPx, transform.cy * heightPx)
+            val distance = (position - center).getDistance()
+            if (distance <= sizePx * 0.367f && distance < bestDistance) {
+                bestKey = key
+                bestDistance = distance
+            }
+        }
+        return bestKey
+    }
+
     fun hitCross(
         position: Offset,
         widthPx: Float,
@@ -308,6 +351,12 @@ fun PsxFreePad(
                             runGamePointerLoop(
                                 hitControl = { pos ->
                                     hitControl(pos, size.width.toFloat(), size.height.toFloat(), false)
+                                },
+                                hitStick = { pos ->
+                                    hitStick(pos, size.width.toFloat(), size.height.toFloat())
+                                },
+                                padSizePx = {
+                                    Offset(size.width.toFloat(), size.height.toFloat())
                                 },
                                 hitCross = { pos ->
                                     hitCross(pos, size.width.toFloat(), size.height.toFloat())
@@ -473,14 +522,15 @@ private fun PsxFreeStick(
 ) {
     // Run 45: the stick is two layers - the gate (base) and the knob
     // on transparency - so the knob visually follows the thumb like
-    // PPSSPP's. [value] is the stick engine's current normalized drag
-    // offset (unit circle, event space: y up, so the visual y is
-    // negated), already maintained as render state in stickValues by
-    // the game pointer loop and zero at rest / in the editor. Travel:
-    // in 512-space art the gate radius is 188 and the knob radius 80,
-    // so 108/512 ~= 0.21 of the control size puts the knob edge
-    // exactly at the gate edge at full deflection. Visual only - the
-    // input events are computed elsewhere and are unchanged.
+    // PPSSPP's. [value] is the stick engine's current normalized
+    // absolute offset from the stick center (unit circle, event
+    // space: y up, so the visual y is negated), maintained as render
+    // state in stickValues by the game pointer loop and zero at rest
+    // / in the editor. Travel: in 512-space art the gate radius is
+    // 188 and the knob radius 80, so 108/512 ~= 0.21 of the control
+    // size puts the knob edge exactly at the gate edge at full
+    // deflection — the same 0.21 the engine divides by (run 47), so
+    // the knob center sits under the thumb within the travel radius.
     val travelDp = sizeDp * 0.21f
     val density = LocalDensity.current.density
     Box(modifier = Modifier.fillMaxSize()) {
@@ -820,6 +870,8 @@ private sealed interface PsxPointerRole {
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGamePointerLoop(
     hitControl: (Offset) -> String?,
+    hitStick: (Offset) -> String?,
+    padSizePx: () -> Offset,
     hitCross: (Offset) -> Boolean,
     crossOffset: (Offset) -> Offset,
     transformOf: (String) -> PsxControlTransform,
@@ -835,8 +887,24 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
     val buttonPressers = mutableMapOf<String, MutableSet<PointerId>>()
     var crossPointer: PointerId? = null
     val stickPointers = mutableMapOf<String, PointerId>()
-    val stickStarts = mutableMapOf<String, Offset>()
     val stickEmitted = mutableMapOf<String, Offset>()
+
+    /**
+     * Run 47: game-mode hit order. A touch inside a visible stick's
+     * gate circle engages that stick before buttons/D-Pad (see the
+     * hitStick documentation in PsxFreePad); outside the gate the
+     * existing square order applies. A stick already captured by
+     * another pointer does not swallow the touch: it falls through
+     * to whatever is underneath (button, then cross), so multi-touch
+     * keeps working while one stick is held.
+     */
+    fun hitGameControl(position: Offset): String? {
+        val stick = hitStick(position)
+        if (stick != null && !stickPointers.containsKey(stick)) return stick
+        return hitControl(position)?.takeUnless {
+            isStickKey(it) && stickPointers.containsKey(it)
+        }
+    }
 
     fun syncPressedVisual() {
         pressedKeys.value = buttonPressers.filterValues { it.isNotEmpty() }.keys
@@ -899,19 +967,46 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
         }
     }
 
-    fun stickEventValue(
+    /**
+     * Run 47: absolute knob tracking, PPSSPP-style. The value is the
+     * thumb's position relative to the stick CENTER (not the drag
+     * delta from touch-down), divided by the knob's max travel —
+     * 0.21 x control size, the same travel PsxFreeStick renders — so
+     * the knob sits under the thumb: touching the center is zero,
+     * touching at or beyond the travel radius (the gate edge is
+     * further out, at 0.367 x size) is full deflection, immediately
+     * on engage as well as on every move. Event space: y up.
+     */
+    fun stickCircularValue(
         key: String,
         position: Offset,
     ): Offset {
-        val start = stickStarts[key] ?: return Offset.Zero
         val transform = transformOf(key)
+        val pad = padSizePx()
         val sizePx = PsxPadDefaults.baseSizeDp(key) * transform.scale * densityPx * renderScale
+        val maxTravelPx = sizePx * 0.21f
+        if (maxTravelPx <= 0f) return Offset.Zero
         val raw =
             Offset(
-                (position.x - start.x) / (sizePx / 2f),
-                -(position.y - start.y) / (sizePx / 2f),
+                (position.x - transform.cx * pad.x) / maxTravelPx,
+                -(position.y - transform.cy * pad.y) / maxTravelPx,
             )
-        return mapCircleToSquare(clampToUnitCircle(raw))
+        return clampToUnitCircle(raw)
+    }
+
+    fun applyStick(
+        key: String,
+        position: Offset,
+        events: MutableList<InputEvent>,
+        forceEmit: Boolean = false,
+    ) {
+        val circular = stickCircularValue(key, position)
+        stickValues.value = stickValues.value + (key to circular)
+        val newValue = mapCircleToSquare(circular)
+        if (forceEmit || newValue != (stickEmitted[key] ?: Offset.Zero)) {
+            stickEmitted[key] = newValue
+            events += InputEvent.ContinuousDirection(stickSource(key), newValue)
+        }
     }
 
     fun updateStick(
@@ -919,21 +1014,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
         position: Offset,
         events: MutableList<InputEvent>,
     ) {
-        val circular =
-            clampToUnitCircle(
-                Offset(
-                    (position.x - (stickStarts[key]?.x ?: position.x)) /
-                        (PsxPadDefaults.baseSizeDp(key) * transformOf(key).scale * densityPx * renderScale / 2f),
-                    -(position.y - (stickStarts[key]?.y ?: position.y)) /
-                        (PsxPadDefaults.baseSizeDp(key) * transformOf(key).scale * densityPx * renderScale / 2f),
-                ),
-            )
-        stickValues.value = stickValues.value + (key to circular)
-        val newValue = stickEventValue(key, position)
-        if (newValue != (stickEmitted[key] ?: Offset.Zero)) {
-            stickEmitted[key] = newValue
-            events += InputEvent.ContinuousDirection(stickSource(key), newValue)
-        }
+        applyStick(key, position, events)
     }
 
     fun releaseStick(
@@ -941,7 +1022,6 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
         events: MutableList<InputEvent>,
     ) {
         stickPointers.remove(key)
-        stickStarts.remove(key)
         stickValues.value = stickValues.value - key
         if ((stickEmitted[key] ?: Offset.Zero) != Offset.Zero) {
             events += InputEvent.ContinuousDirection(stickSource(key), Offset.Zero)
@@ -971,10 +1051,13 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
             isStickKey(key) -> {
                 if (!stickPointers.containsKey(key)) {
                     stickPointers[key] = pointerId
-                    stickStarts[key] = position
                     roles[pointerId] = PsxPointerRole.Stick(key)
-                    stickEmitted[key] = Offset.Zero
-                    events += InputEvent.ContinuousDirection(stickSource(key), Offset.Zero)
+                    // Run 47: absolute tracking — the engage position
+                    // itself deflects (gate edge = full, center =
+                    // zero) and the knob jumps under the thumb at
+                    // once. forceEmit preserves the old behaviour of
+                    // always sending one event on engage.
+                    applyStick(key, position, events, forceEmit = true)
                 }
             }
             else -> {
@@ -995,7 +1078,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                         // Individual controls win over the cross
                         // region, mirroring the old priority (the
                         // cross was the lowest-priority hit).
-                        val hit = hitControl(change.position)
+                        val hit = hitGameControl(change.position)
                         if (hit != null) {
                             engage(hit, pointerId, change.position, events)
                         } else if (hitCross(change.position)) {
@@ -1007,7 +1090,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                             is PsxPointerRole.Cross -> updateCross(change.position, events)
                             is PsxPointerRole.Stick -> updateStick(role.key, change.position, events)
                             is PsxPointerRole.Button -> {
-                                val hit = hitControl(change.position)
+                                val hit = hitGameControl(change.position)
                                 if (hit != role.key) {
                                     releaseButton(role.key, pointerId, events)
                                     roles.remove(pointerId)
@@ -1019,7 +1102,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                                 }
                             }
                             null -> {
-                                val hit = hitControl(change.position)
+                                val hit = hitGameControl(change.position)
                                 if (hit != null) {
                                     engage(hit, pointerId, change.position, events)
                                 } else if (hitCross(change.position)) {
@@ -1038,6 +1121,13 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.runGameP
                                 val adopter =
                                     event.changes.firstOrNull {
                                         it.pressed && it.id != pointerId &&
+                                            // Run 47 audit: only adopt a
+                                            // pointer with no role yet —
+                                            // stealing a stick/button
+                                            // pointer would strand its
+                                            // capture bookkeeping (a stick
+                                            // could stay deflected forever).
+                                            roles[it.id] == null &&
                                             hitCross(it.position)
                                     }
                                 if (adopter != null && crossPointer == pointerId) {

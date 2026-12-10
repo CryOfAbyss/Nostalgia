@@ -1,9 +1,12 @@
 package com.swordfish.lemuroid.app.mobile.feature.home.xmb
 
 import android.app.Activity
+import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -11,10 +14,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,10 +69,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
@@ -106,9 +116,14 @@ private val XmbSubtitle = Color(0xFF8FB4E3)
  */
 private enum class XmbSettingsPage(
     @StringRes val labelRes: Int,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    // Nostalgia (run 44): the Support page's row icon is the Sociabuzz
+    // "S" mark, a white raster crop of the official wordmark — it has
+    // no Material vector equivalent, so it ships as a drawable instead.
+    @DrawableRes val iconRes: Int = 0,
 ) {
     SEARCH(R.string.xmb_page_search, Icons.Outlined.Search),
+    SUPPORT(R.string.xmb_support_title, iconRes = R.drawable.nostalgia_sociabuzz_mark),
     GRAPHICS(R.string.xmb_page_graphics, Icons.Outlined.Tune),
     SOUND(R.string.xmb_page_sound, Icons.Filled.PlayArrow),
     CONTROLS(R.string.xmb_page_controls, Icons.Outlined.VideogameAsset),
@@ -193,6 +208,8 @@ fun XmbSettingsContent(
                             graphicsOptionLabels = graphicsOptionLabels,
                             onSelectPage = { selectedPage = it },
                         )
+                    XmbSettingsPage.SUPPORT ->
+                        XmbSupportPageContent()
                     XmbSettingsPage.GRAPHICS ->
                         XmbGraphicsPageContent(
                             prefs = prefs,
@@ -254,11 +271,11 @@ private fun XmbPageRow(
                 .padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = page.icon,
+        XmbPageIcon(
+            page = page,
             contentDescription = stringResource(id = page.labelRes),
             tint = if (selected) XmbWhite else XmbDimmed,
-            modifier = Modifier.size(22.dp),
+            iconSize = 22.dp,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
@@ -267,6 +284,40 @@ private fun XmbPageRow(
             color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Icon for a settings page row. Every page uses a Material vector
+ * except Support (run 44), whose icon is the Sociabuzz "S" mark — a
+ * white raster crop (47x60) with no vector equivalent. The mark is
+ * tinted exactly like the vector icons and keeps its own aspect ratio
+ * instead of being stretched into the square icon box.
+ */
+@Composable
+private fun XmbPageIcon(
+    page: XmbSettingsPage,
+    contentDescription: String,
+    tint: Color,
+    iconSize: Dp,
+) {
+    if (page.iconRes != 0) {
+        Icon(
+            painter = painterResource(id = page.iconRes),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier =
+                Modifier
+                    .height(iconSize)
+                    .aspectRatio(47f / 60f),
+        )
+    } else {
+        Icon(
+            imageVector = page.icon!!,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -296,11 +347,11 @@ private fun XmbOpenPageRow(
                 .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = page.icon,
+        XmbPageIcon(
+            page = page,
             contentDescription = stringResource(id = titleRes),
             tint = XmbWhite.copy(alpha = 0.85f),
-            modifier = Modifier.size(24.dp),
+            iconSize = 24.dp,
         )
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -439,6 +490,94 @@ private fun XmbSearchPageContent(
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Support page (run 44): mirrors PPSSPP Classic's Support page — the
+// Sociabuzz wordmark, one body line, and one tappable link row that
+// opens the team's Sociabuzz page in the browser. The page lives
+// entirely inside the drill-down; the link row is the only element
+// that fires an external intent.
+// ---------------------------------------------------------------------
+
+@Composable
+private fun XmbSupportPageContent() {
+    val context = LocalContext.current
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.nostalgia_sociabuzz_logo),
+            contentDescription = stringResource(id = R.string.xmb_support_title),
+            modifier = Modifier.size(width = 220.dp, height = 44.dp),
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(id = R.string.xmb_support_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = XmbWhite.copy(alpha = 0.92f),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        XmbSupportLinkRow(
+            onClick = {
+                // runCatching: a device with no browser must not be
+                // able to crash the settings screen from here.
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://sociabuzz.com/cryofabyss_team"),
+                        ),
+                    )
+                }
+            },
+        )
+    }
+}
+
+/**
+ * The Sociabuzz link row: plain text with the house press effect —
+ * while pressed the label turns pure white with a tight glyph glow
+ * and sinks slightly, returning on release (no ripple, no background).
+ */
+@Composable
+private fun XmbSupportLinkRow(onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "sociabuzz.com/cryofabyss_team",
+            style =
+                MaterialTheme.typography.titleMedium.copy(
+                    shadow =
+                        if (pressed) {
+                            Shadow(color = Color.White, offset = Offset.Zero, blurRadius = 5f)
+                        } else {
+                            null
+                        },
+                ),
+            color = if (pressed) XmbWhite else XmbSubtitle,
+            maxLines = 1,
+            modifier =
+                Modifier.graphicsLayer {
+                    translationY = if (pressed) 1.5.dp.toPx() else 0f
+                },
+        )
     }
 }
 

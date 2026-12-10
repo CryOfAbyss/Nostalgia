@@ -27,6 +27,8 @@
     <string name="xmb_no_recent_games">Belum ada game yang dimainkan. Game yang kamu mainkan akan muncul di sini.</string>
     <string name="xmb_back">Kembali</string>
     <string name="xmb_page_search">Cari</string>
+    <string name="xmb_support_title">Support Kami</string>
+    <string name="xmb_support_body">Dukung CryOfAbyssTEAM lewat Sociabuzz:</string>
     <string name="xmb_page_graphics">Grafis</string>
     <string name="xmb_page_sound">Suara</string>
     <string name="xmb_page_controls">Kontrol</string>

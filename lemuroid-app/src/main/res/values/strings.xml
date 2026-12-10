@@ -273,6 +273,8 @@
     <string name="xmb_no_recent_games">No games played yet. Games you play will appear here.</string>
     <string name="xmb_back">Back</string>
     <string name="xmb_page_search">Search</string>
+    <string name="xmb_support_title">Support Us</string>
+    <string name="xmb_support_body">Support CryOfAbyssTEAM via Sociabuzz:</string>
     <string name="xmb_page_graphics">Graphics</string>
     <string name="xmb_page_sound">Sound</string>
     <string name="xmb_page_controls">Controls</string>

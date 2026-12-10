@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,9 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -396,7 +393,14 @@ fun PsxFreePad(
                         sizeDp = sizeDp,
                         pressedKeys = pressedKeys.value,
                         crossDirection = crossDirection.value,
-                        stickValue = stickValues.value[key] ?: Offset.Zero,
+                        // Run 45: in the editor the knob always rests
+                        // centered; only the game pointer loop drives it.
+                        stickValue =
+                            if (editMode == PsxPadEditMode.NONE) {
+                                stickValues.value[key] ?: Offset.Zero
+                            } else {
+                                Offset.Zero
+                            },
                     )
                 }
             }
@@ -439,16 +443,11 @@ private fun PsxFreeControl(
             )
         }
         PsxControlKeys.STICK_LEFT, PsxControlKeys.STICK_RIGHT -> {
+            // Run 45: both sticks share the same base+knob art pair;
+            // the knob is its own layer so it can follow the thumb.
             PsxFreeStick(
-                artRes =
-                    if (key == PsxControlKeys.STICK_LEFT) {
-                        R.drawable.nostalgia_psx_stick_left
-                    } else {
-                        R.drawable.nostalgia_psx_stick_right
-                    },
                 opacity = state.opacity,
                 value = stickValue,
-                active = stickValue != Offset.Zero,
                 sizeDp = sizeDp,
             )
         }
@@ -468,56 +467,45 @@ private fun PsxFreeControl(
 
 @Composable
 private fun PsxFreeStick(
-    artRes: Int,
     opacity: Float,
     value: Offset,
-    active: Boolean,
     sizeDp: Float,
 ) {
-    val knobDp = sizeDp * 0.44f
-    val travelDp = (sizeDp - knobDp) / 2f
+    // Run 45: the stick is two layers - the gate (base) and the knob
+    // on transparency - so the knob visually follows the thumb like
+    // PPSSPP's. [value] is the stick engine's current normalized drag
+    // offset (unit circle, event space: y up, so the visual y is
+    // negated), already maintained as render state in stickValues by
+    // the game pointer loop and zero at rest / in the editor. Travel:
+    // in 512-space art the gate radius is 188 and the knob radius 80,
+    // so 108/512 ~= 0.21 of the control size puts the knob edge
+    // exactly at the gate edge at full deflection. Visual only - the
+    // input events are computed elsewhere and are unchanged.
+    val travelDp = sizeDp * 0.21f
+    val density = LocalDensity.current.density
     Box(modifier = Modifier.fillMaxSize()) {
         Image(
-            painter = painterResource(artRes),
+            painter = painterResource(R.drawable.nostalgia_psx_stick_base),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = opacity },
+        )
+        Image(
+            painter = painterResource(R.drawable.nostalgia_psx_stick_knob),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier =
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = opacity * if (active) 1.0f else 0.9f
+                        alpha = opacity
+                        translationX = value.x * travelDp * density
+                        translationY = -value.y * travelDp * density
                     },
         )
-        // The knob is the center of the same artwork, clipped to a
-        // circle and translated with the drag (event space: y up, so
-        // the visual y is negated).
-        Box(
-            modifier =
-                Modifier
-                    .align(Alignment.Center)
-                    .offset {
-                        IntOffset(
-                            (value.x * travelDp * density).roundToInt(),
-                            (-value.y * travelDp * density).roundToInt(),
-                        )
-                    }
-                    .size(knobDp.dp)
-                    .clip(CircleShape),
-        ) {
-            Image(
-                painter = painterResource(artRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier =
-                    Modifier
-                        .size(sizeDp.dp)
-                        .offset {
-                            val shift = ((sizeDp - knobDp) / 2f * density).roundToInt()
-                            IntOffset(-shift, -shift)
-                        }
-                        .graphicsLayer { alpha = opacity },
-            )
-        }
     }
 }
 

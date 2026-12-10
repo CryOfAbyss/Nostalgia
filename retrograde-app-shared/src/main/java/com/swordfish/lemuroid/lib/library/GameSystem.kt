@@ -793,7 +793,13 @@ data class GameSystem(
                                 ),
                             defaultSettings =
                                 listOf(
-                                    CoreVariable("swanstation_GPU_Renderer", "OpenGL"),
+                                    // Nostalgia (run 38, user decision): Software is the
+                                    // SwanStation default renderer — the hardware
+                                    // renderers (OpenGL/Vulkan) present a black screen
+                                    // through this frontend's HW-render path on the
+                                    // target phones, while Software renders correctly.
+                                    // Still switchable per user in Graphic Settings.
+                                    CoreVariable("swanstation_GPU_Renderer", "Software"),
                                     CoreVariable("swanstation_GPU_ResolutionScale", "2"),
                                     CoreVariable("swanstation_GPU_PGXPEnable", "true"),
                                     CoreVariable("swanstation_GPU_TextureFilter", "Bilinear"),

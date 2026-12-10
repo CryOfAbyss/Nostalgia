@@ -754,6 +754,20 @@ private fun XmbGraphicsPageContent(
                         )
                 }
             }
+            // Run 40: SwanStation reads HD texture packs from the
+            // app-private system directory; this hint points at the
+            // user folder NostalgiaStorage.syncTextureFiles mirrors
+            // from at startup. Placed under the Preload row, the last
+            // of the two HD-texture toggles.
+            if (setting.key == "swanstation_TextureReplacements_PreloadTextures" &&
+                coreConfig.coreID == CoreID.SWANSTATION
+            ) {
+                Text(
+                    text = stringResource(id = R.string.xmb_graphics_textures_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = XmbDimmed,
+                )
+            }
         }
         Spacer(modifier = Modifier.height(14.dp))
         XmbGroupHeader(R.string.xmb_graphics_group_display)

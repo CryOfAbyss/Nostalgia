@@ -200,29 +200,43 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             systemCoreConfig.exposedAdvancedSettings
                 .mapNotNull { transformExposedSetting(it, coreOptions) }
 
+        // Nostalgia (run 40, temporary MENU-DIAG): the run-38 markers proved
+        // the process dies natively somewhere in the native reads below on
+        // SwanStation (menu activity never starts, no finish path runs, the
+        // process restarts). Bisect each native call with its own marker;
+        // the last marker in the log before the restart names the call.
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG before getCurrentDisk")
+        val currentDisk =
+            baseGameScreenViewModel.retroGameView.retroGameView?.getCurrentDisk() ?: 0
+        NostalgiaStorage.appendLog(
+            applicationContext,
+            "MENU-DIAG after getCurrentDisk=$currentDisk",
+        )
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG before getAvailableDisks")
+        val availableDisks =
+            baseGameScreenViewModel.retroGameView.retroGameView?.getAvailableDisks() ?: 0
+        NostalgiaStorage.appendLog(
+            applicationContext,
+            "MENU-DIAG after getAvailableDisks=$availableDisks",
+        )
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG before audio/ff reads")
+        val audioEnabled =
+            baseGameScreenViewModel.retroGameView.retroGameView?.audioEnabled
+        val fastForward =
+            (baseGameScreenViewModel.retroGameView.retroGameView?.frameSpeed ?: 1) > 1
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG after audio/ff reads")
+
         val intent =
             Intent(this, getDialogClass()).apply {
                 this.putExtra(GameMenuContract.EXTRA_CORE_OPTIONS, options.toTypedArray())
                 this.putExtra(GameMenuContract.EXTRA_ADVANCED_CORE_OPTIONS, advancedOptions.toTypedArray())
-                this.putExtra(
-                    GameMenuContract.EXTRA_CURRENT_DISK,
-                    baseGameScreenViewModel.retroGameView.retroGameView?.getCurrentDisk() ?: 0,
-                )
-                this.putExtra(
-                    GameMenuContract.EXTRA_DISKS,
-                    baseGameScreenViewModel.retroGameView.retroGameView?.getAvailableDisks() ?: 0,
-                )
+                this.putExtra(GameMenuContract.EXTRA_CURRENT_DISK, currentDisk)
+                this.putExtra(GameMenuContract.EXTRA_DISKS, availableDisks)
                 this.putExtra(GameMenuContract.EXTRA_GAME, game)
                 this.putExtra(GameMenuContract.EXTRA_SYSTEM_CORE_CONFIG, systemCoreConfig)
-                this.putExtra(
-                    GameMenuContract.EXTRA_AUDIO_ENABLED,
-                    baseGameScreenViewModel.retroGameView.retroGameView?.audioEnabled,
-                )
+                this.putExtra(GameMenuContract.EXTRA_AUDIO_ENABLED, audioEnabled)
                 this.putExtra(GameMenuContract.EXTRA_FAST_FORWARD_SUPPORTED, system.fastForwardSupport)
-                this.putExtra(
-                    GameMenuContract.EXTRA_FAST_FORWARD,
-                    (baseGameScreenViewModel.retroGameView.retroGameView?.frameSpeed ?: 1) > 1,
-                )
+                this.putExtra(GameMenuContract.EXTRA_FAST_FORWARD, fastForward)
                 this.putExtra(GameMenuContract.EXTRA_CURRENT_TILT_CONFIG, currentTiltConfiguration)
                 // TODO PADS... Make sure to avoid passing this if a physical pad is connected.
                 this.putExtra(GameMenuContract.EXTRA_TILT_ALL_CONFIGS, tiltConfigurations.toTypedArray())

@@ -290,6 +290,7 @@
     <string name="xmb_graphics_pgxp">PGXP</string>
     <string name="xmb_graphics_hd_textures">HD Textures</string>
     <string name="xmb_graphics_preload_hd_textures">Preload HD Textures</string>
+    <string name="xmb_graphics_textures_hint">HD texture packs go in the NOSTALGIA-Emulator/Textures folder</string>
     <string name="xmb_language_system">Follow System</string>
     <string name="xmb_language_indonesian">Indonesian</string>
     <string name="xmb_language_english">English</string>

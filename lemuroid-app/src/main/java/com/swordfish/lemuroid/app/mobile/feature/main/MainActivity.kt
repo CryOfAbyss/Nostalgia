@@ -125,6 +125,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         val nostalgiaDirs =
             com.swordfish.lemuroid.lib.storage.DirectoriesManager(applicationContext)
         NostalgiaStorage.syncBiosFiles(this, nostalgiaDirs.getSystemDirectory())
+        NostalgiaStorage.syncTextureFiles(this, nostalgiaDirs.getSystemDirectory())
         NostalgiaStorage.migrateSaves(this, nostalgiaDirs.getSavesDirectory())
         com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
             .scheduleLibrarySync(applicationContext)

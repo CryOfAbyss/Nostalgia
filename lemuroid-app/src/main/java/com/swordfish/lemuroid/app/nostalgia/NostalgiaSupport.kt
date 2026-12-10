@@ -29,7 +29,7 @@ import java.util.Locale
  */
 object NostalgiaStorage {
     private const val ROOT_NAME = "NOSTALGIA-Emulator"
-    private val SUBFOLDERS = listOf("Game", "SaveData", "Logs", "BIOS")
+    private val SUBFOLDERS = listOf("Game", "SaveData", "Logs", "BIOS", "Textures")
 
     fun hasAccess(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -166,6 +166,53 @@ object NostalgiaStorage {
                 }
                 ?: "<unreadable>"
         appendLog(context, "BIOS check: system dir = $systemFiles")
+    }
+
+    // Run 40: mirror user HD texture packs from NOSTALGIA-Emulator/Textures
+    // into <system dir>/swanstation/textures, the only place SwanStation
+    // looks for them. Packs are folder trees keyed by game serial, so the
+    // copy is recursive and preserves relative paths. Copies only new or
+    // changed files (size compared first, then lastModified), skips
+    // zero-byte files, and never deletes anything — neither in the source
+    // nor in the destination.
+    fun syncTextureFiles(
+        context: Context,
+        systemDir: File,
+    ) {
+        if (!hasAccess(context)) return
+        val texturesDir = File(rootDir(), "Textures")
+        if (!texturesDir.isDirectory) return
+        val destRoot = File(File(systemDir, "swanstation"), "textures")
+        var copied = 0
+        var total = 0
+        runCatching {
+            texturesDir.walkTopDown()
+                .filter { it.isFile }
+                .forEach { source ->
+                    if (source.length() == 0L) return@forEach
+                    total++
+                    val target = File(destRoot, source.relativeTo(texturesDir).path)
+                    val stale =
+                        !target.exists() ||
+                            target.length() != source.length() ||
+                            target.lastModified() < source.lastModified()
+                    if (stale) {
+                        runCatching {
+                            target.parentFile?.mkdirs()
+                            source.copyTo(target, overwrite = true)
+                            // Keep the destination mtime in step with the
+                            // source so the next start can tell an untouched
+                            // copy from a changed pack file by timestamp.
+                            target.setLastModified(source.lastModified())
+                            copied++
+                        }
+                    }
+                }
+        }
+        appendLog(
+            context,
+            "Textures check: copied $copied file(s), $total present in NOSTALGIA-Emulator/Textures",
+        )
     }
 
     /** Full lowercase MD5 hex of a file's bytes, or null if it cannot be read. */

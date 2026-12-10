@@ -45,6 +45,7 @@
     <string name="xmb_graphics_pgxp">PGXP</string>
     <string name="xmb_graphics_hd_textures">Tekstur HD</string>
     <string name="xmb_graphics_preload_hd_textures">Muat Tekstur HD di Awal</string>
+    <string name="xmb_graphics_textures_hint">Paket tekstur HD ditaruh di folder NOSTALGIA-Emulator/Textures</string>
     <string name="xmb_language_system">Ikuti Sistem</string>
     <string name="xmb_language_indonesian">Indonesia</string>
     <string name="xmb_language_english">English</string>

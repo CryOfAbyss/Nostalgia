@@ -63,6 +63,14 @@
     <string name="xmb_license_full_text_note">Teks lengkap lisensi tersedia di repositori proyek dan di halaman lisensi bawaan aplikasi.</string>
     <string name="xmb_graphics_group_display">Tampilan</string>
     <string name="xmb_graphics_show_fps">Tampilkan FPS</string>
+    <string name="xmb_graphics_background">Latar Belakang</string>
+    <string name="xmb_graphics_background_default">Bawaan</string>
+    <string name="xmb_graphics_background_custom">Kustom</string>
+    <string name="xmb_graphics_background_choose">Pilih Gambar\u2026</string>
+    <string name="xmb_graphics_background_display_mode">Mode Tampilan</string>
+    <string name="xmb_graphics_background_fill">Penuhi Layar</string>
+    <string name="xmb_graphics_background_fit">Pas di Layar</string>
+    <string name="xmb_graphics_background_stretch">Regangkan</string>
     <string name="xmb_sound_low_latency">Audio Latensi Rendah</string>
     <string name="xmb_controls_haptic_feedback">Umpan Balik Sentuh</string>
     <string name="xmb_controls_group_vibrator">Vibrator</string>

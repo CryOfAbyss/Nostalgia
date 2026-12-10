@@ -308,6 +308,14 @@
     <string name="xmb_license_full_text_note">Full license texts are available in the project repository and in the bundled licenses page.</string>
     <string name="xmb_graphics_group_display">Display</string>
     <string name="xmb_graphics_show_fps">Show FPS</string>
+    <string name="xmb_graphics_background">Background</string>
+    <string name="xmb_graphics_background_default">Default</string>
+    <string name="xmb_graphics_background_custom">Custom</string>
+    <string name="xmb_graphics_background_choose">Choose image\u2026</string>
+    <string name="xmb_graphics_background_display_mode">Display mode</string>
+    <string name="xmb_graphics_background_fill">Fill screen</string>
+    <string name="xmb_graphics_background_fit">Fit</string>
+    <string name="xmb_graphics_background_stretch">Stretch</string>
     <string name="xmb_sound_low_latency">Low-latency audio</string>
     <string name="xmb_controls_haptic_feedback">Touch feedback</string>
     <string name="xmb_controls_group_vibrator">Vibrator</string>

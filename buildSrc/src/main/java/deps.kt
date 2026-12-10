@@ -144,6 +144,7 @@ object deps {
         object coil {
             const val coil = "io.coil-kt:coil:2.6.0"
             const val coilCompose = "io.coil-kt:coil-compose:2.6.0"
+            const val coilGif = "io.coil-kt:coil-gif:2.6.0"
         }
 
         object composeSettings {

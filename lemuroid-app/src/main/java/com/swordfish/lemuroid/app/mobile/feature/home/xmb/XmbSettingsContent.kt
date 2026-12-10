@@ -124,6 +124,10 @@ fun XmbSettingsContent(
     onNavigateToRoute: (MainRoute) -> Unit,
     onOpenTouchEditor: () -> Unit,
     resumeTick: Int,
+    background: XmbBackgroundState,
+    onBackgroundModeChange: (String) -> Unit,
+    onBackgroundDisplayChange: (String) -> Unit,
+    onPickBackgroundImage: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { SharedPreferencesHelper.getSharedPreferences(context) }
@@ -193,6 +197,10 @@ fun XmbSettingsContent(
                         XmbGraphicsPageContent(
                             prefs = prefs,
                             coreConfig = coreConfig,
+                            background = background,
+                            onBackgroundModeChange = onBackgroundModeChange,
+                            onBackgroundDisplayChange = onBackgroundDisplayChange,
+                            onPickBackgroundImage = onPickBackgroundImage,
                         )
                     XmbSettingsPage.LANGUAGE -> XmbLanguagePageContent()
                     XmbSettingsPage.SOUND ->
@@ -607,6 +615,10 @@ private fun resolveDefaultValue(
 private fun XmbGraphicsPageContent(
     prefs: SharedPreferences,
     coreConfig: SystemCoreConfig,
+    background: XmbBackgroundState,
+    onBackgroundModeChange: (String) -> Unit,
+    onBackgroundDisplayChange: (String) -> Unit,
+    onPickBackgroundImage: () -> Unit,
 ) {
     val context = LocalContext.current
     val settings =
@@ -623,6 +635,10 @@ private fun XmbGraphicsPageContent(
     var pickerKey by remember { mutableStateOf<String?>(null) }
     val pickerSetting = settings.firstOrNull { it.key == pickerKey }
     val pickerSpec = pickerSetting?.let { XMB_CORE_VARIABLE_SPECS[it.key] }
+    // Run 39: which custom-background sub-picker is open ("mode" /
+    // "display"), if any. Declared with the other page state, before
+    // the sub-screen early returns below.
+    var backgroundPicker by remember { mutableStateOf<String?>(null) }
 
     if (pickerSetting != null && pickerSpec != null) {
         XmbCoreVariablePicker(
@@ -636,6 +652,52 @@ private fun XmbGraphicsPageContent(
             defaultValue = resolveDefaultValue(coreConfig, pickerSpec, pickerSetting.key),
             onBack = { pickerKey = null },
         )
+        return
+    }
+
+    // Run 39: the custom-background sub-pickers. The background values
+    // live in nostalgia_prefs (not the harmony preferences the core
+    // variables use), so these pickers are value/callback driven; the
+    // visuals are the same as the core-variable picker above.
+    when (backgroundPicker) {
+        "mode" ->
+            XmbValuePicker(
+                title = stringResource(id = R.string.xmb_graphics_background),
+                values =
+                    listOf(
+                        XmbBackgroundStore.MODE_DEFAULT,
+                        XmbBackgroundStore.MODE_CUSTOM,
+                    ),
+                labels =
+                    listOf(
+                        stringResource(id = R.string.xmb_graphics_background_default),
+                        stringResource(id = R.string.xmb_graphics_background_custom),
+                    ),
+                currentValue = background.mode,
+                onSelect = onBackgroundModeChange,
+                onBack = { backgroundPicker = null },
+            )
+        "display" ->
+            XmbValuePicker(
+                title = stringResource(id = R.string.xmb_graphics_background_display_mode),
+                values =
+                    listOf(
+                        XmbBackgroundStore.DISPLAY_FILL,
+                        XmbBackgroundStore.DISPLAY_FIT,
+                        XmbBackgroundStore.DISPLAY_STRETCH,
+                    ),
+                labels =
+                    listOf(
+                        stringResource(id = R.string.xmb_graphics_background_fill),
+                        stringResource(id = R.string.xmb_graphics_background_fit),
+                        stringResource(id = R.string.xmb_graphics_background_stretch),
+                    ),
+                currentValue = background.display,
+                onSelect = onBackgroundDisplayChange,
+                onBack = { backgroundPicker = null },
+            )
+    }
+    if (backgroundPicker != null) {
         return
     }
 
@@ -705,6 +767,55 @@ private fun XmbGraphicsPageContent(
             prefKey = stringResource(id = R.string.pref_key_show_fps),
             default = false,
         )
+        // Run 39: custom XMB background (image or animated GIF from the
+        // gallery), the Dolphin fork's background feature mirrored.
+        // Backed by XmbBackgroundStore / nostalgia_prefs; the XMB root
+        // re-renders its backdrop from the same state the moment any of
+        // these controls changes it.
+        XmbValueRow(
+            title = stringResource(id = R.string.xmb_graphics_background),
+            valueLabel =
+                stringResource(
+                    id =
+                        if (background.isCustom) {
+                            R.string.xmb_graphics_background_custom
+                        } else {
+                            R.string.xmb_graphics_background_default
+                        },
+                ),
+            onClick = { backgroundPicker = "mode" },
+        )
+        if (background.isCustom) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onPickBackgroundImage() }
+                        .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(id = R.string.xmb_graphics_background_choose),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = XmbWhite,
+                )
+            }
+            XmbValueRow(
+                title = stringResource(id = R.string.xmb_graphics_background_display_mode),
+                valueLabel =
+                    stringResource(
+                        id =
+                            when (background.display) {
+                                XmbBackgroundStore.DISPLAY_FIT ->
+                                    R.string.xmb_graphics_background_fit
+                                XmbBackgroundStore.DISPLAY_STRETCH ->
+                                    R.string.xmb_graphics_background_stretch
+                                else -> R.string.xmb_graphics_background_fill
+                            },
+                    ),
+                onClick = { backgroundPicker = "display" },
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         // One-tap return to core defaults: clears every stored PSX core
         // variable (cv_psx_*), so a bad stored combination (e.g. an old
@@ -1015,6 +1126,99 @@ private fun XmbCoreVariablePicker(
                         .fillMaxWidth()
                         .clickable {
                             state.value = index
+                            onBack()
+                        }
+                        .padding(vertical = 9.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Value row with the exact visuals of [XmbCoreValueRow], but driven by
+ * an explicit value label instead of indexPreferenceState — for values
+ * that live outside the harmony preferences (run 39's background
+ * settings in nostalgia_prefs).
+ */
+@Composable
+private fun XmbValueRow(
+    title: String,
+    valueLabel: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = XmbWhite.copy(alpha = 0.92f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = valueLabel,
+            style = MaterialTheme.typography.titleMedium,
+            color = XmbDimmed,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Picker sub-screen with the exact visuals of [XmbCoreVariablePicker]
+ * (back row, group title, current value glowing), but value/callback
+ * driven — see [XmbValueRow].
+ */
+@Composable
+private fun XmbValuePicker(
+    title: String,
+    values: List<String>,
+    labels: List<String>,
+    currentValue: String,
+    onSelect: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        XmbBackRow(onBack = onBack)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = XmbWhite.copy(alpha = 0.75f),
+            modifier = Modifier.padding(vertical = 6.dp),
+        )
+        values.indices.forEach { index ->
+            val isCurrent = values[index] == currentValue
+            val labelStyle =
+                if (isCurrent) {
+                    MaterialTheme.typography.titleMedium.copy(
+                        shadow =
+                            Shadow(color = Color.White, offset = Offset.Zero, blurRadius = 5f),
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium
+                }
+            Text(
+                text = labels[index],
+                style = labelStyle,
+                color = if (isCurrent) XmbWhite else XmbDimmed,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onSelect(values[index])
                             onBack()
                         }
                         .padding(vertical = 9.dp),

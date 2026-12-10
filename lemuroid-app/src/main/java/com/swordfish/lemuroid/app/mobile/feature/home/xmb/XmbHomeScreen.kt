@@ -1,6 +1,8 @@
 package com.swordfish.lemuroid.app.mobile.feature.home.xmb
 
 import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,11 +63,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
@@ -129,11 +134,30 @@ fun XmbHomeScreen(
     // selection screen.
     var resumeTick by remember { mutableIntStateOf(0) }
 
+    // Run 39: custom XMB background (still image or animated GIF from
+    // the gallery). The state is hoisted here, at the XMB root, because
+    // both the rendered backdrop and the Grafis page controls work on
+    // it; every change writes through XmbBackgroundStore (the
+    // nostalgia_prefs file) and republishes the state, so the backdrop
+    // swaps in place, immediately.
+    var background by remember { mutableStateOf(XmbBackgroundStore.read(context)) }
+    val backgroundScope = rememberCoroutineScope()
+    val backgroundPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                backgroundScope.launch {
+                    XmbBackgroundStore.importImage(context.applicationContext, uri)
+                        ?.let { background = it }
+                }
+            }
+        }
+
     ComposableLifecycle { _, event ->
         when (event) {
             Lifecycle.Event.ON_RESUME -> {
                 viewModel.updatePermissions(context.applicationContext)
                 resumeTick++
+                background = XmbBackgroundStore.read(context)
             }
             else -> { }
         }
@@ -200,7 +224,37 @@ fun XmbHomeScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        WavesBackground(modifier = Modifier.fillMaxSize())
+        // Run 39: a chosen custom background replaces the Waves behind
+        // every category, settings drill-down included. The boot intro
+        // composes its own Waves and is not affected.
+        val customBackgroundFile = if (background.isCustom) background.file(context) else null
+        if (customBackgroundFile != null) {
+            AsyncImage(
+                model =
+                    ImageRequest.Builder(context)
+                        .data(customBackgroundFile)
+                        // The managed file keeps one stable path across
+                        // picks; keying the caches on its mtime keeps a
+                        // re-picked image from being served stale.
+                        .memoryCacheKey(
+                            "${customBackgroundFile.path}:${customBackgroundFile.lastModified()}",
+                        )
+                        .diskCacheKey(
+                            "${customBackgroundFile.path}:${customBackgroundFile.lastModified()}",
+                        )
+                        .build(),
+                contentDescription = null,
+                contentScale =
+                    when (background.display) {
+                        XmbBackgroundStore.DISPLAY_FIT -> ContentScale.Fit
+                        XmbBackgroundStore.DISPLAY_STRETCH -> ContentScale.FillBounds
+                        else -> ContentScale.Crop
+                    },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            WavesBackground(modifier = Modifier.fillMaxSize())
+        }
 
         Column(
             modifier =
@@ -231,6 +285,16 @@ fun XmbHomeScreen(
                     category = category,
                     state = state,
                     resumeTick = resumeTick,
+                    background = background,
+                    onBackgroundModeChange = { mode ->
+                        background =
+                            XmbBackgroundStore.writeMode(context.applicationContext, mode)
+                    },
+                    onBackgroundDisplayChange = { display ->
+                        background =
+                            XmbBackgroundStore.writeDisplay(context.applicationContext, display)
+                    },
+                    onPickBackgroundImage = { backgroundPicker.launch(arrayOf("image/*")) },
                     onGameClick = handleGameClick,
                     onGameLongClick = onGameLongClick,
                     onNavigateToRoute = onNavigateToRoute,
@@ -420,6 +484,10 @@ private fun XmbCategoryContent(
     category: XmbCategory,
     state: HomeViewModel.UIState,
     resumeTick: Int,
+    background: XmbBackgroundState,
+    onBackgroundModeChange: (String) -> Unit,
+    onBackgroundDisplayChange: (String) -> Unit,
+    onPickBackgroundImage: () -> Unit,
     onGameClick: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
     onNavigateToRoute: (MainRoute) -> Unit,
@@ -471,6 +539,10 @@ private fun XmbCategoryContent(
                 onNavigateToRoute = onNavigateToRoute,
                 onOpenTouchEditor = onOpenTouchEditor,
                 resumeTick = resumeTick,
+                background = background,
+                onBackgroundModeChange = onBackgroundModeChange,
+                onBackgroundDisplayChange = onBackgroundDisplayChange,
+                onPickBackgroundImage = onPickBackgroundImage,
             )
         XmbCategory.ABOUT -> XmbAboutContent()
     }

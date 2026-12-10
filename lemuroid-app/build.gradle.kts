@@ -151,6 +151,7 @@ dependencies {
     implementation(deps.libs.material)
     implementation(deps.libs.coil.coil)
     implementation(deps.libs.coil.coilCompose)
+    implementation(deps.libs.coil.coilGif)
     implementation(deps.libs.androidx.appcompat.constraintLayout)
     implementation(deps.libs.androidx.activity.activity)
     implementation(deps.libs.androidx.activity.activityKtx)

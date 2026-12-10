@@ -1,8 +1,11 @@
 package com.swordfish.lemuroid.app.shared.covers
 
 import android.content.Context
+import android.os.Build
 import android.widget.ImageView
 import coil.ImageLoader
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.imageLoader
 import coil.load
@@ -30,6 +33,18 @@ object CoverUtils {
 
     fun buildImageLoader(applicationContext: Context): ImageLoader {
         return ImageLoader.Builder(applicationContext)
+            // Nostalgia (run 39): animated GIF support, needed by the
+            // custom XMB background (static images and GIFs alike are
+            // loaded through this single app-wide loader). ImageDecoder
+            // covers API 28+ (GIF and animated WebP); the legacy
+            // GifDecoder covers older devices (minSdk is 23).
+            .components {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
+            }
             .diskCache(
                 DiskCache.Builder()
                     .directory(applicationContext.cacheDir.resolve("image_cache"))

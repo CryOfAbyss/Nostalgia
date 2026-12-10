@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.GameActivity
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
+import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.ImmersiveActivity
@@ -177,11 +178,19 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         currentTiltConfiguration: TiltConfiguration,
         tiltConfigurations: List<TiltConfiguration>,
     ) {
+        // Nostalgia (run 38, temporary MENU-DIAG markers): trace the gear /
+        // menu path on SwanStation, where the game exits instead of showing
+        // the menu. Remove once diagnosed.
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG displayOptionsDialog entry")
         if (baseGameScreenViewModel.loadingState.value) {
             return
         }
 
         val coreOptions = getCoreOptions()
+        NostalgiaStorage.appendLog(
+            applicationContext,
+            "MENU-DIAG displayOptionsDialog coreOptions=${coreOptions.size}",
+        )
 
         val options =
             systemCoreConfig.exposedSettings
@@ -218,6 +227,10 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 // TODO PADS... Make sure to avoid passing this if a physical pad is connected.
                 this.putExtra(GameMenuContract.EXTRA_TILT_ALL_CONFIGS, tiltConfigurations.toTypedArray())
             }
+        NostalgiaStorage.appendLog(
+            applicationContext,
+            "MENU-DIAG displayOptionsDialog starting menu activity",
+        )
         startActivityForResult(intent, DIALOG_REQUEST)
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
@@ -297,6 +310,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     private fun performSuccessfulActivityFinish() {
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG performSuccessfulActivityFinish")
         val resultIntent =
             Intent().apply {
                 putExtra(PLAY_GAME_RESULT_SESSION_DURATION, System.currentTimeMillis() - startGameTime)
@@ -320,6 +334,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     private fun performErrorFinish(message: String) {
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG performErrorFinish message=$message")
         val resultIntent =
             Intent().apply {
                 putExtra(PLAY_GAME_RESULT_ERROR, message)
@@ -364,6 +379,15 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DIALOG_REQUEST) {
+            NostalgiaStorage.appendLog(
+                applicationContext,
+                "MENU-DIAG onActivityResult resultCode=$resultCode " +
+                    "quit=${data?.getBooleanExtra(GameMenuContract.RESULT_QUIT, false) == true} " +
+                    "reset=${data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true} " +
+                    "save=${data?.hasExtra(GameMenuContract.RESULT_SAVE) == true} " +
+                    "load=${data?.hasExtra(GameMenuContract.RESULT_LOAD) == true} " +
+                    "changeDisk=${data?.hasExtra(GameMenuContract.RESULT_CHANGE_DISK) == true}",
+            )
             Timber.i("Game menu dialog response: ${data?.extras.dump()}")
             if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true) {
                 GlobalScope.launch {

@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    name: Build APK (debug)
+    name: Build APK (release)
     runs-on: ubuntu-latest
 
     steps:
@@ -23,11 +23,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Assemble free bundle debug APK
-        run: ./gradlew assembleFreeBundleDebug
+      - name: Assemble free bundle release APK
+        run: ./gradlew assembleFreeBundleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: nostalgia-apk
-          path: lemuroid-app/build/outputs/apk/freeBundle/debug/*.apk
+          path: lemuroid-app/build/outputs/apk/freeBundle/release/*.apk

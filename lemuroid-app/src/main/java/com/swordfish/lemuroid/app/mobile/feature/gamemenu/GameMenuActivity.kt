@@ -43,6 +43,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.coreoptions.GameMenuCo
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.coreoptions.GameMenuCoreOptionsViewModel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.states.GameMenuStatesScreen
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.states.GameMenuStatesViewModel
+import com.swordfish.lemuroid.app.nostalgia.NostalgiaStorage
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
@@ -82,6 +83,10 @@ class GameMenuActivity : RetrogradeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Nostalgia (run 38, temporary MENU-DIAG marker): proves the menu
+        // activity is actually created when the gear button is pressed.
+        NostalgiaStorage.appendLog(applicationContext, "MENU-DIAG GameMenuActivity onCreate")
 
         enableEdgeToEdge(
             SystemBarStyle.dark(Color.TRANSPARENT),

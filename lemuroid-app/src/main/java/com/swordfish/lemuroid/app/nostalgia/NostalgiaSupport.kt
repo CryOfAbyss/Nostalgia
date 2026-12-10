@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.io.PrintWriter
+import java.security.MessageDigest
 import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -150,13 +151,39 @@ object NostalgiaStorage {
             }
         }
         // Black-screen diagnostics: record exactly which files the cores can
-        // see in the libretro system directory (names + sizes only).
+        // see in the libretro system directory. .bin files (the BIOS images)
+        // also carry an MD5 fingerprint (run 38) so a file can be identified
+        // by its CONTENT — genuine Sony dump vs OpenBIOS vs junk — and not
+        // just by its name.
         val systemFiles =
             systemDir.listFiles()?.filter { it.isFile }
-                ?.joinToString(", ") { "${it.name} (${it.length()} B)" }
+                ?.joinToString(", ") { file ->
+                    if (file.extension.equals("bin", ignoreCase = true)) {
+                        "${file.name} (${file.length()} B, md5 ${md5Hex(file) ?: "?"})"
+                    } else {
+                        "${file.name} (${file.length()} B)"
+                    }
+                }
                 ?: "<unreadable>"
         appendLog(context, "BIOS check: system dir = $systemFiles")
     }
+
+    /** Full lowercase MD5 hex of a file's bytes, or null if it cannot be read. */
+    private fun md5Hex(file: File): String? =
+        try {
+            val digest = MessageDigest.getInstance("MD5")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } catch (e: Exception) {
+            null
+        }
 
     // Stage 4b: one-way, non-destructive migration of memory-card saves
     // from the old app-private saves directory into SaveData. Existing

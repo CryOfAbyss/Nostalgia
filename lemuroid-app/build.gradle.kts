@@ -94,7 +94,16 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
-            signingConfig = signingConfigs["release"]
+            isShrinkResources = true
+            // Nostalgia (run 38): CI now builds release instead of debug,
+            // and the release APK must install as an update over the
+            // existing debug installs — same applicationId and the SAME
+            // signing key. The "release" signing config above points at
+            // a release.jks that does not exist in this repo, so sign
+            // with the "debug" config instead: its storeFile is the
+            // committed rootDir/debug.keystore that signs every build
+            // shipped so far.
+            signingConfig = signingConfigs["debug"]
             proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
             resValue("string", "lemuroid_name", "Nostalgia")
         }

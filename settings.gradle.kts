@@ -16,7 +16,10 @@ include(
     ":lemuroid-app-ext-free",
     ":lemuroid-app-ext-play",
     ":bundled-cores",
-    ":baselineprofile"
+    ":baselineprofile",
+    // Nostalgia (run 49): vendored LibretroDroid 0.14.0 with
+    // HW-render patches (see libretrodroid/VENDORED.md).
+    ":libretrodroid"
 )
 
 project(":bundled-cores").projectDir = File("bundled-cores")

@@ -1,0 +1,65 @@
+// Nostalgia (run 49): vendored LibretroDroid 0.14.0, built as a
+// local module instead of the JitPack binary so its HW-render
+// negotiation can be patched. See VENDORED.md. Changes from
+// upstream build.gradle: maven-publish removed, kotlin-stdlib
+// version pinned to the app's Kotlin (2.0.21), ABI filters aligned
+// with the bundled cores (arm64-v8a + armeabi-v7a), unused test
+// dependencies dropped. compileSdk/minSdk/targetSdk are overridden
+// by the Nostalgia root build.gradle.kts for every subproject.
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace = "com.swordfish.libretrodroid"
+    // Nostalgia (run 49): pin the NDK AGP 8.4 defaults to, so CI
+    // installs exactly this one (see .github/workflows/build.yml).
+    ndkVersion = "26.1.10909125"
+    compileSdkVersion 33
+    buildToolsVersion "34.0.0"
+
+    defaultConfig {
+        minSdkVersion 21
+        targetSdkVersion 31
+        versionCode 1
+        versionName "1.0"
+
+        consumerProguardFiles 'consumer-rules.pro'
+
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static'
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            version '3.22.1'
+            path 'src/main/cpp/CMakeLists.txt'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.0.21"
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.5.1'
+}

@@ -41,13 +41,27 @@ class CoreVariablesManager(private val sharedPreferences: Lazy<SharedPreferences
 
             sharedPreferences.get().all.filter { it.key in requestedKeys }
                 .map { (key, value) ->
-                    val result =
+                    val stored =
                         when (value!!) {
                             is Boolean -> if (value as Boolean) "enabled" else "disabled"
                             is String -> value as String
                             else -> throw InvalidParameterException("Invalid setting in SharedPreferences")
                         }
-                    CoreVariable(computeOriginalKey(key, systemID.dbname), result)
+                    val originalKey = computeOriginalKey(key, systemID.dbname)
+                    // Nostalgia (run 49): the frontend has no Vulkan
+                    // HW-render path, so "Vulkan" was removed from the
+                    // renderer picker. Migrate any stored value to
+                    // "OpenGL" here, on the launch path, so launch
+                    // variables never request Vulkan even if the user
+                    // never opens the graphics page.
+                    val result =
+                        if (originalKey == "swanstation_GPU_Renderer" && stored == "Vulkan") {
+                            sharedPreferences.get().edit().putString(key, "OpenGL").apply()
+                            "OpenGL"
+                        } else {
+                            stored
+                        }
+                    CoreVariable(originalKey, result)
                 }
         }
 

@@ -20,6 +20,16 @@ jobs:
           distribution: "temurin"
           cache: gradle
 
+      # Nostalgia (run 49): LibretroDroid is vendored and built from
+      # source, so CI now needs the NDK + CMake its native module
+      # pins (ndkVersion 26.1.10909125, cmake 3.22.1). Install them
+      # explicitly instead of relying on the runner image contents;
+      # sdkmanager no-ops quickly when they are already present.
+      - name: Install NDK and CMake for vendored LibretroDroid
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1"
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

@@ -1,0 +1,5 @@
+<!-- Nostalgia (run 49): package attribute dropped; the namespace in
+     build.gradle declares the same package for AGP 8. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+</manifest>

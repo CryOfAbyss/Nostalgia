@@ -615,10 +615,16 @@ private fun trueFalseSpec(fallbackDefault: String) =
 
 private val XMB_CORE_VARIABLE_SPECS: Map<String, XmbCoreVariableSpec> =
     mapOf(
+        // Nostalgia (run 49): no "Vulkan" here. The frontend
+        // (LibretroDroid) is OpenGL ES only and has no Vulkan
+        // HW-render path, so offering it was a dead option that
+        // only ever produced a black screen. A stored "Vulkan"
+        // value is migrated to "OpenGL" (see XmbGraphicsPageContent
+        // and CoreVariablesManager).
         "swanstation_GPU_Renderer" to
             XmbCoreVariableSpec(
-                values = listOf("OpenGL", "Vulkan", "Auto", "Software"),
-                labels = listOf("OpenGL", "Vulkan", "Auto", "Software"),
+                values = listOf("OpenGL", "Auto", "Software"),
+                labels = listOf("OpenGL", "Auto", "Software"),
                 fallbackDefault = "Auto",
             ),
         "swanstation_GPU_ResolutionScale" to
@@ -770,6 +776,22 @@ private fun XmbGraphicsPageContent(
                     }
                 }
         }
+
+    // Nostalgia (run 49): migrate a stored "Vulkan" renderer value
+    // (dead option, removed from the picker) to "OpenGL" so the page
+    // displays truthfully and launch variables never request Vulkan.
+    // CoreVariablesManager applies the same migration on the launch
+    // path for users who never open this page.
+    LaunchedEffect(Unit) {
+        val rendererKey =
+            CoreVariablesManager.computeSharedPreferenceKey(
+                "swanstation_GPU_Renderer",
+                SystemID.PSX.dbname,
+            )
+        if (prefs.getString(rendererKey, null) == "Vulkan") {
+            prefs.edit().putString(rendererKey, "OpenGL").apply()
+        }
+    }
 
     var pickerKey by remember { mutableStateOf<String?>(null) }
     val pickerSetting = settings.firstOrNull { it.key == pickerKey }

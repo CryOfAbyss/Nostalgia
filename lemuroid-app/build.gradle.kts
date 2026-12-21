@@ -209,7 +209,11 @@ dependencies {
     implementation(deps.libs.composeSettings.diskStorage)
     implementation(deps.libs.composeSettings.memoryStorage)
 
-    implementation(deps.libs.libretrodroid)
+    // Nostalgia (run 49): LibretroDroid is vendored as a local module
+    // (see libretrodroid/VENDORED.md) so its HW-render negotiation can
+    // be patched; it was previously the JitPack binary
+    // com.github.Swordfish90:LibretroDroid:0.14.0.
+    implementation(project(":libretrodroid"))
 
     // Uncomment this when using a local aar file.
     // implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))

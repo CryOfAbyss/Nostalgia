@@ -794,10 +794,12 @@ data class GameSystem(
                             defaultSettings =
                                 listOf(
                                     // Nostalgia (run 38, user decision): Software is the
-                                    // SwanStation default renderer — the hardware
-                                    // renderers (OpenGL/Vulkan) present a black screen
-                                    // through this frontend's HW-render path on the
-                                    // target phones, while Software renders correctly.
+                                    // SwanStation default renderer. Run 49 vendored
+                                    // LibretroDroid and patched its HW-render
+                                    // negotiation so OpenGL should present correctly
+                                    // (Vulkan has no frontend path and was removed
+                                    // from the picker), but the default stays
+                                    // Software until OpenGL is device-proven.
                                     // Still switchable per user in Graphic Settings.
                                     CoreVariable("swanstation_GPU_Renderer", "Software"),
                                     CoreVariable("swanstation_GPU_ResolutionScale", "2"),

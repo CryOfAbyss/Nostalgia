@@ -793,15 +793,16 @@ data class GameSystem(
                                 ),
                             defaultSettings =
                                 listOf(
-                                    // Nostalgia (run 38, user decision): Software is the
-                                    // SwanStation default renderer. Run 49 vendored
+                                    // Nostalgia (run 50): OpenGL is the SwanStation
+                                    // default renderer. Run 49 vendored
                                     // LibretroDroid and patched its HW-render
-                                    // negotiation so OpenGL should present correctly
-                                    // (Vulkan has no frontend path and was removed
-                                    // from the picker), but the default stays
-                                    // Software until OpenGL is device-proven.
-                                    // Still switchable per user in Graphic Settings.
-                                    CoreVariable("swanstation_GPU_Renderer", "Software"),
+                                    // negotiation (reject non-GLES contexts, reset
+                                    // core GL state, FBO follows frame size), and
+                                    // OpenGL was device-proven 2026-12-21 at 3x
+                                    // scale on the NOTE 40. Software remains
+                                    // selectable in Graphic Settings; stored user
+                                    // values still win over this default.
+                                    CoreVariable("swanstation_GPU_Renderer", "OpenGL"),
                                     CoreVariable("swanstation_GPU_ResolutionScale", "2"),
                                     CoreVariable("swanstation_GPU_PGXPEnable", "true"),
                                     CoreVariable("swanstation_GPU_TextureFilter", "Bilinear"),

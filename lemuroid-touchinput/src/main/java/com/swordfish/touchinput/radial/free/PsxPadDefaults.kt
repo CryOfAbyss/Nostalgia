@@ -36,6 +36,18 @@ data class PsxControlTransform(
  * Stored user positions are unaffected: these values only apply while
  * a control has no stored transform.
  *
+ * Run 51: artwork, default positions and default sizes adopt the
+ * PPSSPP Classic ORIGINAL default (transparent thin-border design,
+ * D-Pad chevron pieces, shoulder trapezoids, pills, concentric
+ * stick rings; user-approved previews at 2400x1080, dp factor 2).
+ * Visual sizes are baked into the HD artwork canvas padding where
+ * the old control box was paten (face 54dp visual in the 68dp box,
+ * stick ring 110dp in the 136dp box so gate/travel geometry is
+ * unchanged); shoulders/pills got wide aspect-aware boxes. Stored
+ * user layouts are untouched; Layout 2 factory default and Atur
+ * ulang land on these defaults. Default opacity is 45% (see
+ * TouchControllerSettingsManager.ControlState).
+ *
  * Run 32: the D-Pad's four directions are individual free-position
  * controls. Their default centers are the run-29 cross's dial
  * centers, expressed as pad-area fractions through the same
@@ -57,18 +69,21 @@ object PsxPadDefaults {
      * pad-area fractions (the storage format). It is the conservative
      * landscape area the run-29 defaults were verified against.
      */
-    const val REFERENCE_WIDTH_DP = 800f
-    const val REFERENCE_HEIGHT_DP = 360f
+    const val REFERENCE_WIDTH_DP = 1200f
+    const val REFERENCE_HEIGHT_DP = 540f
 
-    private const val CROSS_CENTER_X = 0.135f
-    private const val CROSS_CENTER_Y = 0.58f
-    private const val CROSS_SIZE_DP = 204f
+    // Run 51: PPSSPP Classic default geometry, from the approved
+    // 2400x1080 preview (dp factor 2 -> 1200x540 dp reference).
+    // D-Pad center (288,505)px, direction pieces offset 100px.
+    private const val CROSS_CENTER_X = 0.120f
+    private const val CROSS_CENTER_Y = 0.4676f
+    private const val CROSS_SIZE_DP = 164f
 
-    /** A direction dial's size at cross scale 1: half the cross. */
-    private const val DIAL_SIZE_DP = CROSS_SIZE_DP * 0.5f
+    /** A direction piece's control box at cross scale 1 (visual 46dp). */
+    private const val DIAL_SIZE_DP = 64f
 
-    /** A dial center's distance from the cross center (run-29 plus). */
-    private const val DIAL_OFFSET_DP = CROSS_SIZE_DP * 0.22f
+    /** A piece center's distance from the cross center (100px @2x). */
+    private const val DIAL_OFFSET_DP = 50f
 
     /** The four D-Pad direction control keys, in canonical order. */
     val DIRECTION_KEYS: List<String> =
@@ -99,7 +114,7 @@ object PsxPadDefaults {
     /** Base size (dp) of a control at scale 1.0. */
     fun baseSizeDp(key: String): Float =
         when (key) {
-            PsxControlKeys.DPAD -> 204f
+            PsxControlKeys.DPAD -> CROSS_SIZE_DP
             PsxControlKeys.DPAD_UP,
             PsxControlKeys.DPAD_DOWN,
             PsxControlKeys.DPAD_LEFT,
@@ -110,17 +125,19 @@ object PsxPadDefaults {
             PsxControlKeys.SQUARE,
             PsxControlKeys.CROSS,
             -> 68f
+            // Run 51: wide controls - base size is the box WIDTH,
+            // height follows aspectRatio() below.
             PsxControlKeys.L1,
             PsxControlKeys.L2,
             PsxControlKeys.R1,
             PsxControlKeys.R2,
-            -> 62f
+            -> 140f
             PsxControlKeys.SELECT,
             PsxControlKeys.START,
-            -> 56f
+            PsxControlKeys.ANALOG,
+            -> 62f
             PsxControlKeys.SETTINGS,
             PsxControlKeys.UI,
-            PsxControlKeys.ANALOG,
             -> 50f
             PsxControlKeys.STICK_LEFT,
             PsxControlKeys.STICK_RIGHT,
@@ -129,6 +146,26 @@ object PsxPadDefaults {
             PsxControlKeys.R3,
             -> 46f
             else -> 56f
+        }
+
+    /**
+     * Run 51: control box height as a fraction of its width
+     * ([baseSizeDp]). Square controls are 1; the PPSSPP Classic
+     * shoulder trapezoids and SELECT/START/ANALOG pills are wide,
+     * so their boxes (render + hit test + editor) are wide too.
+     */
+    fun aspectRatio(key: String): Float =
+        when (key) {
+            PsxControlKeys.L1,
+            PsxControlKeys.L2,
+            PsxControlKeys.R1,
+            PsxControlKeys.R2,
+            -> 52f / 140f
+            PsxControlKeys.SELECT,
+            PsxControlKeys.START,
+            PsxControlKeys.ANALOG,
+            -> 40f / 62f
+            else -> 1f
         }
 
     /** Default center of a control, as fractions of the pad area. */
@@ -145,23 +182,23 @@ object PsxPadDefaults {
                 (CROSS_CENTER_X - DIAL_OFFSET_DP / REFERENCE_WIDTH_DP) to CROSS_CENTER_Y
             PsxControlKeys.DPAD_RIGHT ->
                 (CROSS_CENTER_X + DIAL_OFFSET_DP / REFERENCE_WIDTH_DP) to CROSS_CENTER_Y
-            PsxControlKeys.TRIANGLE -> 0.880f to 0.33f
-            PsxControlKeys.CIRCLE -> 0.948f to 0.52f
-            PsxControlKeys.CROSS -> 0.880f to 0.71f
-            PsxControlKeys.SQUARE -> 0.812f to 0.52f
-            PsxControlKeys.L1 -> 0.070f to 0.23f
-            PsxControlKeys.L2 -> 0.158f to 0.16f
-            PsxControlKeys.R1 -> 0.930f to 0.23f
-            PsxControlKeys.R2 -> 0.842f to 0.16f
-            PsxControlKeys.SELECT -> 0.435f to 0.90f
-            PsxControlKeys.START -> 0.565f to 0.90f
-            PsxControlKeys.ANALOG -> 0.500f to 0.90f
-            PsxControlKeys.SETTINGS -> 0.460f to 0.11f
-            PsxControlKeys.UI -> 0.540f to 0.11f
-            PsxControlKeys.STICK_LEFT -> 0.295f to 0.72f
-            PsxControlKeys.STICK_RIGHT -> 0.705f to 0.72f
-            PsxControlKeys.L3 -> 0.295f to 0.925f
-            PsxControlKeys.R3 -> 0.705f to 0.925f
+            PsxControlKeys.TRIANGLE -> 0.900f to 0.4583f
+            PsxControlKeys.CIRCLE -> 0.950f to 0.5694f
+            PsxControlKeys.CROSS -> 0.900f to 0.6806f
+            PsxControlKeys.SQUARE -> 0.850f to 0.5694f
+            PsxControlKeys.L1 -> 0.0575f to 0.1713f
+            PsxControlKeys.L2 -> 0.0575f to 0.2731f
+            PsxControlKeys.R1 -> 0.9425f to 0.1713f
+            PsxControlKeys.R2 -> 0.9425f to 0.2731f
+            PsxControlKeys.SELECT -> 0.500f to 0.8722f
+            PsxControlKeys.START -> 0.5958f to 0.8722f
+            PsxControlKeys.ANALOG -> 0.4042f to 0.8722f
+            PsxControlKeys.SETTINGS -> 0.500f to 0.0667f
+            PsxControlKeys.UI -> 0.5483f to 0.0667f
+            PsxControlKeys.STICK_LEFT -> 0.120f to 0.8296f
+            PsxControlKeys.STICK_RIGHT -> 0.900f to 0.8296f
+            PsxControlKeys.L3 -> 0.2033f to 0.8722f
+            PsxControlKeys.R3 -> 0.8167f to 0.8722f
             else -> 0.5f to 0.5f
         }
 

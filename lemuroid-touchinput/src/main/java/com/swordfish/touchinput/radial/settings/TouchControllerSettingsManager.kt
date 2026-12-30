@@ -41,7 +41,10 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
     @Serializable
     data class ControlState(
         val visible: Boolean = true,
-        val opacity: Float = 1.0f,
+        // Run 51: PPSSPP Classic default opacity. Stored values win;
+        // this only applies to controls never customized / after
+        // Atur ulang.
+        val opacity: Float = 0.45f,
         val x: Float? = null,
         val y: Float? = null,
         val scale: Float? = null,
@@ -67,7 +70,18 @@ class TouchControllerSettingsManager(private val sharedPreferences: SharedPrefer
         val marginY: Float = DEFAULT_MARGIN_Y,
         val controlStates: Map<String, ControlState> = emptyMap(),
     ) {
-        fun controlState(key: String): ControlState = controlStates[key] ?: ControlState()
+        fun controlState(key: String): ControlState =
+            controlStates[key]
+                // Run 51: the D-Pad group key is only the master
+                // visibility/opacity multiplier for the four
+                // direction pieces, so its untouched default is 1.0
+                // (the pieces themselves default to 0.45; multiplying
+                // two 0.45 defaults would render the D-Pad at 20%).
+                ?: if (key == PsxControlKeys.DPAD) {
+                    ControlState(opacity = 1.0f)
+                } else {
+                    ControlState()
+                }
     }
 
     private fun computeInsetsPaddings(

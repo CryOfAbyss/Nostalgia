@@ -267,9 +267,12 @@ fun PsxFreePad(
             val transform = effectiveTransformLive(key)
             val sizePx =
                 PsxPadDefaults.baseSizeDp(key) * currentRenderScale * transform.scale * density
+            // Run 51: wide controls (shoulders/pills) hit-test with
+            // their wide box height, not the square.
+            val heightPxBox = sizePx * PsxPadDefaults.aspectRatio(key)
             val cx = transform.cx * widthPx
             val cy = transform.cy * heightPx
-            if (abs(position.x - cx) <= sizePx / 2f && abs(position.y - cy) <= sizePx / 2f) {
+            if (abs(position.x - cx) <= sizePx / 2f && abs(position.y - cy) <= heightPxBox / 2f) {
                 return key
             }
         }
@@ -429,14 +432,16 @@ fun PsxFreePad(
                 val transform = effectiveTransform(key)
                 val sizeDp = PsxPadDefaults.baseSizeDp(key) * renderScale * transform.scale
                 val sizePx = sizeDp * density
+                // Run 51: wide controls render in a wide box.
+                val heightDp = sizeDp * PsxPadDefaults.aspectRatio(key)
                 val leftPx = transform.cx * padSize.width - sizePx / 2f
-                val topPx = transform.cy * padSize.height - sizePx / 2f
+                val topPx = transform.cy * padSize.height - heightDp * density / 2f
                 val selected = editMode != PsxPadEditMode.NONE && key == selectedControl
                 Box(
                     modifier =
                         Modifier
                             .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-                            .size(sizeDp.dp)
+                            .size(width = sizeDp.dp, height = heightDp.dp)
                             .then(
                                 if (selected) {
                                     Modifier.border(2.dp, Color(0xFF8FB4E3), RoundedCornerShape(8.dp))
@@ -448,6 +453,11 @@ fun PsxFreePad(
                     PsxFreeControl(
                         key = key,
                         settings = settings,
+                        // Run 51: the editor shows controls at full
+                        // opacity like the PPSSPP Classic editor, so
+                        // the 45% game default stays editable; the
+                        // stored opacity itself is untouched.
+                        forceFullOpacity = editMode != PsxPadEditMode.NONE,
                         sizeDp = sizeDp,
                         pressedKeys = pressedKeys.value,
                         crossDirection = crossDirection.value,
@@ -470,6 +480,7 @@ fun PsxFreePad(
 private fun PsxFreeControl(
     key: String,
     settings: TouchControllerSettingsManager.Settings,
+    forceFullOpacity: Boolean,
     sizeDp: Float,
     pressedKeys: Set<String>,
     crossDirection: Offset,
@@ -497,14 +508,19 @@ private fun PsxFreeControl(
             LemuroidArtButtonForeground(
                 pressed = pressedState,
                 artRes = buttonArtRes(key)!!,
-                opacity = state.opacity * settings.controlState(PsxControlKeys.DPAD).opacity,
+                opacity =
+                    if (forceFullOpacity) {
+                        1f
+                    } else {
+                        state.opacity * settings.controlState(PsxControlKeys.DPAD).opacity
+                    },
             )
         }
         PsxControlKeys.STICK_LEFT, PsxControlKeys.STICK_RIGHT -> {
             // Run 45: both sticks share the same base+knob art pair;
             // the knob is its own layer so it can follow the thumb.
             PsxFreeStick(
-                opacity = state.opacity,
+                opacity = if (forceFullOpacity) 1f else state.opacity,
                 value = stickValue,
                 sizeDp = sizeDp,
             )
@@ -516,7 +532,7 @@ private fun PsxFreeControl(
                 LemuroidArtButtonForeground(
                     pressed = pressed,
                     artRes = artRes,
-                    opacity = state.opacity,
+                    opacity = if (forceFullOpacity) 1f else state.opacity,
                 )
             }
         }
